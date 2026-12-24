@@ -151,3 +151,9 @@ App Icon 由 `Scripts/make-icon.swift` 畫出來，改了圖樣後執行 `swift 
 MP3 編碼使用 [LAME](https://lame.sourceforge.io) 4.1（LGPL）。它由 `Scripts/build-lame.sh` 從未修改的原始碼建置，只含編碼功能，以動態函式庫的形式放在 App 的 `Contents/Frameworks/libmp3lame.dylib`。
 
 授權全文在 `QXfc/Support/Licenses/LAME-COPYING.txt`，會隨 App 附在 `Contents/Resources`；「關於 QXfc」視窗也有簡短說明（`QXfc/Support/Credits.rtf`）。更換 LAME 版本時，這兩個檔案要一起更新。
+
+## 授權
+
+QXfc 自己的程式碼以 MIT 授權釋出，全文見 [LICENSE](LICENSE)。
+
+App 內附的 LAME 是獨立的第三方元件，授權是 LGPL，不適用 MIT，見上面的「第三方元件」。
