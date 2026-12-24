@@ -39,7 +39,7 @@ Scripts/build.sh
 xcrun notarytool store-credentials "qxfc-notary" --team-id GQLJL6AM7K
 ```
 
-製作發佈檔（需要網路，要等 Apple 公證兩次）：
+製作發佈檔（需要網路，要等 Apple 公證兩次；過程中 Mac 的螢幕不能鎖定，鎖定時讀不到公證用的憑證）：
 
 ```bash
 Scripts/release.sh
