@@ -1,0 +1,105 @@
+# QXfc 的 Xcode 專案定義。QXfc.xcodeproj 由這個檔案產生，不進版控：
+#   xcodegen generate
+name: QXfc
+options:
+  bundleIdPrefix: com.hotsteed
+  deploymentTarget:
+    macOS: "15.0"
+  developmentLanguage: zh-Hant
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: GQLJL6AM7K
+    # MP3 編碼用 LAME，由 Scripts/build-lame.sh 從原始碼建置成動態函式庫，隨 App 附上。
+    LAME_PREFIX: $(SRCROOT)/build/vendor/lame
+    HEADER_SEARCH_PATHS:
+      - "$(LAME_PREFIX)/include"
+    LIBRARY_SEARCH_PATHS:
+      - "$(LAME_PREFIX)/lib"
+    SWIFT_OBJC_BRIDGING_HEADER: QXfc/Support/QXfc-Bridging-Header.h
+    DEAD_CODE_STRIPPING: YES
+  configs:
+    # 發佈版同時支援 Apple 晶片與 Intel；Debug 只建置目前這台 Mac 的架構。
+    Release:
+      ARCHS: arm64 x86_64
+      ONLY_ACTIVE_ARCH: NO
+
+targets:
+  QXfc:
+    type: application
+    platform: macOS
+    sources:
+      - path: QXfc
+    info:
+      path: QXfc/Support/Info.plist
+      properties:
+        CFBundleDisplayName: QXfc
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.music
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHumanReadableCopyright: "© 2026 Hotsteed"
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: 音訊檔
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.audio
+          - CFBundleTypeName: 影片檔（只播放音軌）
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes:
+              - public.mpeg-4
+              - com.apple.quicktime-movie
+              - com.apple.m4v-video
+    dependencies:
+      - framework: build/vendor/lame/lib/libmp3lame.dylib
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hotsteed.qxfc
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/../Frameworks"
+        PRODUCT_NAME: QXfc
+        ENABLE_HARDENED_RUNTIME: YES
+        CODE_SIGN_STYLE: Automatic
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        COMBINE_HIDPI_IMAGES: YES
+
+  # 邏輯測試：直接把音訊層的原始碼編進測試 bundle，不需要啟動 App。
+  QXfcTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - path: QXfcTests
+      - path: QXfc/Audio
+    dependencies:
+      - framework: build/vendor/lame/lib/libmp3lame.dylib
+        embed: true
+        codeSign: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hotsteed.qxfc.tests
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @loader_path/../Frameworks"
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  QXfc:
+    build:
+      targets:
+        QXfc: all
+        QXfcTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - QXfcTests
+    archive:
+      config: Release

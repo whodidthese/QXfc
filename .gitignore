@@ -1,0 +1,12 @@
+# macOS
+.DS_Store
+
+# Xcode（專案檔由 project.yml 產生）
+QXfc.xcodeproj/
+xcuserdata/
+DerivedData/
+build/
+*.xcresult
+
+# 發佈產物
+dist/
