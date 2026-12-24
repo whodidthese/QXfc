@@ -134,9 +134,17 @@ QXfc/Views/               主面板、編輯面板、側邊面板、波形
 QXfc/Support/             Info.plist、圖示、橋接標頭、第三方授權
 QXfcTests/                音訊核心的單元測試
 Scripts/                  建置（含 LAME）、測試、產生圖示與測試樣本
+docs/issues/              待處理的發現與後續規劃（Roadmap）
+docs/devlog/              各版本的結果與驗收紀錄
 ```
 
 App Icon 由 `Scripts/make-icon.swift` 畫出來，改了圖樣後執行 `swift Scripts/make-icon.swift` 重新產生整組尺寸。
+
+## 後續規劃
+
+0.1.0 之後要評估的修正與改進（尚未排期）記在 [docs/issues/2026-12-24-roadmap.md](docs/issues/2026-12-24-roadmap.md)。
+
+0.1.0 的發佈與驗收結果在 [docs/devlog/2026-12-24-qxfc-0.1.0.md](docs/devlog/2026-12-24-qxfc-0.1.0.md)。
 
 ## 第三方元件
 
