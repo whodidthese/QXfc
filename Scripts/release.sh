@@ -3,7 +3,7 @@
 # 用法：Scripts/release.sh                    成品在 dist/QXfc-<版本>.dmg
 #       Scripts/release.sh --skip-notarize    不上傳、不公證，只測試建置、簽章與打包，
 #                                             成品在 dist/QXfc-<版本>-unnotarized.dmg（不要發給別人）
-# 事前準備見 README.md 的「發佈」。中間檔都在 build/release/，每次執行會先清空；不會動到 dist/QXfc.app。
+# 事前準備見 docs/agents/development.md 的「發佈」。中間檔都在 build/release/，每次執行會先清空；不會動到 dist/QXfc.app。
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

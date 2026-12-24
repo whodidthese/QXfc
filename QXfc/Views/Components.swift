@@ -3,7 +3,7 @@ import SwiftUI
 /// 工具列與播放列上的圖示開關。開啟時以強調色顯示。
 struct IconToggle: View {
     let systemImage: String
-    let help: String
+    let help: LocalizedStringKey
     let isOn: Bool
     var size: CGFloat = 28
     let action: () -> Void
@@ -30,9 +30,53 @@ struct IconToggle: View {
     }
 }
 
+/// 分段選擇器，寬度由每一段的文字決定。
+///
+/// 不用 SwiftUI 的 `.pickerStyle(.segmented)`：它把每一段做成一樣寬，需要的寬度是「最寬的一段 × 段數」。
+/// 外框給得比這個窄時，剛開面板的那次排版可能沿用需要的寬度，往左右溢出，蓋到旁邊的標籤。
+struct SegmentedPicker<Option: Equatable>: NSViewRepresentable {
+    let label: String
+    let options: [Option]
+    let title: (Option) -> String
+    let selection: Option
+    let onSelect: (Option) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSSegmentedControl {
+        let control = NSSegmentedControl(
+            labels: options.map(title), trackingMode: .selectOne,
+            target: context.coordinator, action: #selector(Coordinator.changed(_:)))
+        control.segmentDistribution = .fit
+        control.setAccessibilityLabel(label)
+        return control
+    }
+
+    func updateNSView(_ control: NSSegmentedControl, context: Context) {
+        context.coordinator.onChange = { index in
+            if options.indices.contains(index) { onSelect(options[index]) }
+        }
+        control.selectedSegment = options.firstIndex(of: selection) ?? -1
+        control.isEnabled = context.environment.isEnabled
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSSegmentedControl, context: Context) -> CGSize? {
+        nsView.intrinsicContentSize
+    }
+
+    @MainActor
+    final class Coordinator: NSObject {
+        var onChange: ((Int) -> Void)?
+
+        @objc func changed(_ sender: NSSegmentedControl) {
+            onChange?(sender.selectedSegment)
+        }
+    }
+}
+
 /// 用加減鈕調整的數值，不需要鍵盤輸入，焦點不會被文字欄位搶走。
 struct ValueStepper: View {
-    let label: String
+    let label: LocalizedStringKey
     let value: Double
     let step: Double
     let format: (Double) -> String
@@ -47,6 +91,8 @@ struct ValueStepper: View {
                 Text(label)
                     .font(.system(size: 9))
                     .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize()
             }
             .frame(minWidth: 62)
             stepButton("plus", delta: step)
@@ -116,9 +162,9 @@ struct ToastView: View {
                 .font(.callout)
                 .lineLimit(2)
             if let url = toast.fileURL {
-                Button("播放") { onPlay(url) }
+                Button("Play") { onPlay(url) }
                     .buttonStyle(.link)
-                Button("在 Finder 顯示") { onReveal(url) }
+                Button("Show in Finder") { onReveal(url) }
                     .buttonStyle(.link)
             }
             Button(action: onDismiss) {
@@ -127,7 +173,7 @@ struct ToastView: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("關閉訊息")
+            .accessibilityLabel("Dismiss Message")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 9)

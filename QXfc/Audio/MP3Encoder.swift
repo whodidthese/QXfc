@@ -7,9 +7,9 @@ enum MP3EncoderError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .setupFailed: return "無法初始化 MP3 編碼器"
-        case .unsupportedChannels(let count): return "MP3 只支援單聲道或立體聲（來源有 \(count) 個聲道）"
-        case .encodeFailed(let code): return "MP3 編碼失敗（代碼 \(code)）"
+        case .setupFailed: return String(localized: "Couldn’t initialize the MP3 encoder")
+        case .unsupportedChannels(let count): return String(localized: "MP3 supports only mono or stereo (the source has \(count) channels)")
+        case .encodeFailed(let code): return String(localized: "MP3 encoding failed (code \(code))")
         }
     }
 }

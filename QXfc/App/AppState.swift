@@ -27,10 +27,10 @@ enum GainChoice: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .none: return "不調整"
-        case .loudness: return "響度"
-        case .peak: return "峰值"
-        case .manual: return "手動"
+        case .none: return String(localized: "Off")
+        case .loudness: return String(localized: "Loudness")
+        case .peak: return String(localized: "Peak")
+        case .manual: return String(localized: "Manual")
         }
     }
 }
@@ -242,12 +242,12 @@ final class AppState {
         if urls.count == 1, let folder = urls.first, folder.isDirectoryOnDisk {
             workspace.setCurrent(folder)
             showSidePanel(tab: .workspace)
-            show(Toast(message: "工作空間：\(folder.lastPathComponent)"))
+            show(Toast(message: String(localized: "Workspace: \(folder.lastPathComponent)")))
             return
         }
         let files = urls.map(\.standardizedFileURL).filter { $0.existsOnDisk && !$0.isDirectoryOnDisk }
         guard let first = files.first else {
-            show(Toast(message: "沒有可以開啟的檔案", isError: true))
+            show(Toast(message: String(localized: "No files to open"), isError: true))
             return
         }
         for url in files.dropFirst().reversed() {
@@ -255,13 +255,13 @@ final class AppState {
         }
         load(first, reorderHistory: true)
         if files.count > 1 {
-            show(Toast(message: "已加入 \(files.count) 個檔案到歷史"))
+            show(Toast(message: String(localized: "Added \(files.count) files to history")))
         }
     }
 
     func showOpenPanel() {
         let panel = NSOpenPanel()
-        panel.title = "開啟音訊檔"
+        panel.title = String(localized: "Open Audio File")
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [.audio, .mpeg4Movie, .quickTimeMovie]
@@ -283,7 +283,7 @@ final class AppState {
                 return
             }
         }
-        show(Toast(message: "剪貼簿裡沒有可以開啟的音訊檔", isError: true))
+        show(Toast(message: String(localized: "The clipboard has no audio files to open"), isError: true))
     }
 
     /// 從文字裡找出存在的檔案路徑。支援一行一個、`file://` 網址、`~`、引號與終端機的跳脫字元。
@@ -321,7 +321,7 @@ final class AppState {
             do {
                 url = try workspace.copyIn(url)
             } catch {
-                show(Toast(message: "無法複製到工作空間：\(error.localizedDescription)", isError: true))
+                show(Toast(message: String(localized: "Couldn’t copy to workspace: \(error.localizedDescription)"), isError: true))
             }
         }
         let target = url
@@ -739,7 +739,7 @@ final class AppState {
     func exportQuick() {
         guard !isExporting else { return }
         guard track != nil, let directory = exportDirectory else {
-            show(Toast(message: "先開啟一個音訊檔", isError: true))
+            show(Toast(message: String(localized: "Open an audio file first"), isError: true))
             return
         }
         let destination = FileNaming.uniqueURL(
@@ -751,12 +751,12 @@ final class AppState {
     func exportAs() {
         guard !isExporting else { return }
         guard let track else {
-            show(Toast(message: "先開啟一個音訊檔", isError: true))
+            show(Toast(message: String(localized: "Open an audio file first"), isError: true))
             return
         }
         let format = resolvedFormat
         let panel = NSSavePanel()
-        panel.title = "另存新檔"
+        panel.title = String(localized: "Save As")
         panel.nameFieldStringValue = suggestedExportName + "." + format.fileExtension
         panel.directoryURL = exportDirectory
         if let type = UTType(filenameExtension: format.fileExtension) {
@@ -766,7 +766,7 @@ final class AppState {
         guard panel.runModal() == .OK, let destination = panel.url else { return }
         // 永不覆寫原始檔。
         if FileNaming.isSameFile(destination, track.url) || FileNaming.isSameFile(destination, track.source.readURL) {
-            show(Toast(message: "不能覆寫原始檔，請換一個檔名", isError: true))
+            show(Toast(message: String(localized: "The original file can’t be overwritten. Choose another name."), isError: true))
             return
         }
         runExport(to: destination)
@@ -834,9 +834,9 @@ final class AppState {
                 self.workspace.refresh()
                 self.history.record(destination, moveToTop: true)
                 let size = (try? FileManager.default.attributesOfItem(atPath: destination.path)[.size] as? NSNumber)?.int64Value ?? 0
-                self.show(Toast(message: "已儲存 \(destination.lastPathComponent)（\(Format.fileSize(size))）", fileURL: destination))
+                self.show(Toast(message: String(localized: "Saved \(destination.lastPathComponent) (\(Format.fileSize(size)))"), fileURL: destination))
             case .failure(let error):
-                self.show(Toast(message: "匯出失敗：\(error.localizedDescription)", isError: true))
+                self.show(Toast(message: String(localized: "Export failed: \(error.localizedDescription)"), isError: true))
             }
         }
     }
@@ -845,7 +845,7 @@ final class AppState {
 
     func copyCurrentToWorkspace() {
         guard let track else {
-            show(Toast(message: "先開啟一個音訊檔", isError: true))
+            show(Toast(message: String(localized: "Open an audio file first"), isError: true))
             return
         }
         copyToWorkspace(track.url)
@@ -857,14 +857,14 @@ final class AppState {
             guard workspace.url != nil else { return }
         }
         if workspace.contains(url) {
-            show(Toast(message: "這個檔案已經在工作空間裡"))
+            show(Toast(message: String(localized: "This file is already in the workspace")))
             return
         }
         do {
             let copy = try workspace.copyIn(url)
-            show(Toast(message: "已複製到工作空間：\(copy.lastPathComponent)", fileURL: copy))
+            show(Toast(message: String(localized: "Copied to workspace: \(copy.lastPathComponent)"), fileURL: copy))
         } catch {
-            show(Toast(message: "無法複製：\(error.localizedDescription)", isError: true))
+            show(Toast(message: String(localized: "Couldn’t copy: \(error.localizedDescription)"), isError: true))
         }
     }
 
@@ -876,7 +876,7 @@ final class AppState {
             try workspace.trash(file)
             history.refreshMissing()
         } catch {
-            show(Toast(message: "無法移到垃圾桶：\(error.localizedDescription)", isError: true))
+            show(Toast(message: String(localized: "Couldn’t move to Trash: \(error.localizedDescription)"), isError: true))
         }
     }
 

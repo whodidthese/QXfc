@@ -156,7 +156,7 @@ struct WaveformView: View {
             }
         }
         .accessibilityElement()
-        .accessibilityLabel("波形")
+        .accessibilityLabel("Waveform")
         .accessibilityValue(Format.time(progress * duration))
     }
 }

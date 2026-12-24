@@ -5,15 +5,15 @@ options:
   bundleIdPrefix: com.hotsteed
   deploymentTarget:
     macOS: "15.0"
-  developmentLanguage: zh-Hant
+  developmentLanguage: en
   createIntermediateGroups: true
   generateEmptyDirectories: true
 
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "0.1.1"
+    CURRENT_PROJECT_VERSION: "2"
     DEVELOPMENT_TEAM: GQLJL6AM7K
     # MP3 編碼用 LAME，由 Scripts/build-lame.sh 從原始碼建置成動態函式庫，隨 App 附上。
     LAME_PREFIX: $(SRCROOT)/build/vendor/lame
@@ -45,12 +45,12 @@ targets:
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         NSHumanReadableCopyright: "© 2026 Hotsteed"
         CFBundleDocumentTypes:
-          - CFBundleTypeName: 音訊檔
+          - CFBundleTypeName: Audio File
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes:
               - public.audio
-          - CFBundleTypeName: 影片檔（只播放音軌）
+          - CFBundleTypeName: Video File (Audio Track Only)
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             LSItemContentTypes:
@@ -71,6 +71,12 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         COMBINE_HIDPI_IMAGES: YES
+      configs:
+        # 除錯版用自己的識別碼。系統會自動把視窗位置寫進以識別碼為名的設定檔（例如設定視窗），
+        # `--isolated` 管不到這些；分開之後，測試就不會動到已安裝的 QXfc 的設定。
+        # 除錯版因此沒有「文件」資料夾的存取權限，測試用的檔案要放在暫存資料夾（見 Scripts/selftest.sh）。
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.hotsteed.qxfc.debug
 
   # 邏輯測試：直接把音訊層的原始碼編進測試 bundle，不需要啟動 App。
   QXfcTests:

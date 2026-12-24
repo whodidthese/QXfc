@@ -25,10 +25,10 @@ enum AudioLoadError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .notFound(let url): return "找不到檔案：\(url.lastPathComponent)"
-        case .unsupported(let url): return "不支援的格式：\(url.lastPathComponent)"
-        case .noAudioTrack(let url): return "這個檔案沒有音軌：\(url.lastPathComponent)"
-        case .empty(let url): return "這個檔案沒有聲音內容：\(url.lastPathComponent)"
+        case .notFound(let url): return String(localized: "File not found: \(url.lastPathComponent)")
+        case .unsupported(let url): return String(localized: "Unsupported format: \(url.lastPathComponent)")
+        case .noAudioTrack(let url): return String(localized: "This file has no audio track: \(url.lastPathComponent)")
+        case .empty(let url): return String(localized: "This file has no audio content: \(url.lastPathComponent)")
         }
     }
 }
@@ -159,10 +159,20 @@ struct AudioSource {
 
 /// 把影片或罕見容器裡的第一條音軌解成 32-bit 浮點的 CAF 暫存檔。
 enum AssetDecoder {
-    static var cacheDirectory: URL {
+    static let cacheDirectory: URL = {
+        #if DEBUG
+        // 用 `--isolated` 啟動的測試把暫存檔放在隔離的資料夾，啟動時的清除才不會刪到正式版正在用的檔案。
+        let arguments = CommandLine.arguments
+        if let index = arguments.firstIndex(of: "--isolated"), index + 1 < arguments.count {
+            return URL(fileURLWithPath: arguments[index + 1], isDirectory: true)
+                .appendingPathComponent("decoded", isDirectory: true)
+        }
+        #endif
+        // 資料夾以 App 的識別碼命名，除錯版和正式版各用各的。
         let base = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("com.hotsteed.qxfc/decoded", isDirectory: true)
-    }
+        let name = Bundle.main.bundleIdentifier ?? "com.hotsteed.qxfc"
+        return base.appendingPathComponent("\(name)/decoded", isDirectory: true)
+    }()
 
     /// 清掉先前留下的解碼暫存檔。App 啟動時呼叫。
     static func clearCache() {

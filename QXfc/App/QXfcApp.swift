@@ -7,7 +7,7 @@ struct QXfcApp: App {
     @State private var app = AppState.shared
 
     var body: some Scene {
-        Window("QXfc", id: "main") {
+        Window(Text(verbatim: "QXfc"), id: "main") {
             MainView()
                 .environment(app)
         }
@@ -18,6 +18,11 @@ struct QXfcApp: App {
         .windowToolbarStyle(.unified(showsTitle: true))
         .commands {
             AppCommands(app: app)
+        }
+
+        Settings {
+            SettingsView()
+                .environment(app)
         }
     }
 }
@@ -32,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSWindow.allowsAutomaticWindowTabbing = false
         KeyShortcuts.install()
+        _ = LanguageSetting.atLaunch
         #if DEBUG
         DebugHarness.runIfRequested()
         #endif
@@ -69,8 +75,8 @@ struct AppCommands: Commands {
         CommandGroup(replacing: .newItem) { FileMenuItems(app: app) }
         CommandGroup(replacing: .pasteboard) { PasteboardMenuItems(app: app) }
         CommandGroup(replacing: .sidebar) { PanelMenuItems(app: app) }
-        CommandMenu("播放") { PlaybackMenuItems(app: app) }
-        CommandMenu("裁切") { TrimMenuItems(app: app) }
+        CommandMenu("Playback") { PlaybackMenuItems(app: app) }
+        CommandMenu("Trim") { TrimMenuItems(app: app) }
         CommandGroup(replacing: .help) {}
     }
 }
@@ -79,34 +85,34 @@ private struct FileMenuItems: View {
     let app: AppState
 
     var body: some View {
-        Button("開啟…") { app.showOpenPanel() }
+        Button("Open…") { app.showOpenPanel() }
             .keyboardShortcut("o")
-        Menu("最近使用") {
+        Menu("Open Recent") {
             ForEach(app.history.entries.prefix(12)) { entry in
                 Button(entry.name) { app.load(entry.url, reorderHistory: true) }
                     .disabled(app.history.isMissing(entry))
             }
             if !app.history.entries.isEmpty {
                 Divider()
-                Button("清除歷史") { app.history.clear() }
+                Button("Clear History") { app.history.clear() }
             }
         }
-        Button("從剪貼簿開啟") { app.pasteFromClipboard() }
+        Button("Open from Clipboard") { app.pasteFromClipboard() }
 
         Divider()
 
-        Button("複製到工作空間") { app.copyCurrentToWorkspace() }
+        Button("Copy to Workspace") { app.copyCurrentToWorkspace() }
             .keyboardShortcut("d")
-        Button("在 Finder 顯示") {
+        Button("Show in Finder") {
             if let url = app.track?.url { app.revealInFinder(url) }
         }
         .keyboardShortcut("r", modifiers: [.command, .shift])
 
         Divider()
 
-        Button("匯出") { app.exportQuick() }
+        Button("Export") { app.exportQuick() }
             .keyboardShortcut("e")
-        Button("另存新檔…") { app.exportAs() }
+        Button("Save As…") { app.exportAs() }
             .keyboardShortcut("s", modifiers: [.command, .shift])
     }
 }
@@ -116,11 +122,11 @@ private struct PasteboardMenuItems: View {
     let app: AppState
 
     var body: some View {
-        Button("剪下") { NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) }
+        Button("Cut") { NSApp.sendAction(#selector(NSText.cut(_:)), to: nil, from: nil) }
             .keyboardShortcut("x")
-        Button("拷貝") { NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil) }
+        Button("Copy") { NSApp.sendAction(#selector(NSText.copy(_:)), to: nil, from: nil) }
             .keyboardShortcut("c")
-        Button("貼上") {
+        Button("Paste") {
             if NSApp.keyWindow?.firstResponder is NSText {
                 NSApp.sendAction(#selector(NSText.paste(_:)), to: nil, from: nil)
             } else {
@@ -128,7 +134,7 @@ private struct PasteboardMenuItems: View {
             }
         }
         .keyboardShortcut("v")
-        Button("全選") { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
+        Button("Select All") { NSApp.sendAction(#selector(NSText.selectAll(_:)), to: nil, from: nil) }
             .keyboardShortcut("a")
     }
 }
@@ -137,18 +143,18 @@ private struct PanelMenuItems: View {
     let app: AppState
 
     var body: some View {
-        Toggle("編輯面板", isOn: Binding(get: { app.showEdit }, set: { _ in app.toggleEdit() }))
+        Toggle("Edit Panel", isOn: Binding(get: { app.showEdit }, set: { _ in app.toggleEdit() }))
             .keyboardShortcut("1")
-        Toggle("歷史", isOn: Binding(
+        Toggle("History", isOn: Binding(
             get: { app.showSide && app.sideTab == .history },
             set: { _ in app.toggleSide(tab: .history) }))
             .keyboardShortcut("2")
-        Toggle("工作空間", isOn: Binding(
+        Toggle("Workspace", isOn: Binding(
             get: { app.showSide && app.sideTab == .workspace },
             set: { _ in app.toggleSide(tab: .workspace) }))
             .keyboardShortcut("3")
         Divider()
-        Toggle("視窗置頂", isOn: Binding(get: { app.alwaysOnTop }, set: { _ in app.setAlwaysOnTop(!app.alwaysOnTop) }))
+        Toggle("Keep on Top", isOn: Binding(get: { app.alwaysOnTop }, set: { _ in app.setAlwaysOnTop(!app.alwaysOnTop) }))
             .keyboardShortcut("t", modifiers: [.command, .option])
     }
 }
@@ -157,25 +163,25 @@ private struct PlaybackMenuItems: View {
     let app: AppState
 
     var body: some View {
-        Button("播放／暫停（空白鍵）") { app.togglePlay() }
-        Button("從頭播放（Return）") { app.restart() }
+        Button("Play/Pause (Space)") { app.togglePlay() }
+        Button("Play from Beginning (Return)") { app.restart() }
 
         Divider()
 
-        Button("後退（←）") { app.skip(direction: -1) }
-        Button("前進（→）") { app.skip(direction: 1) }
-        Button("後退 0.1 秒（⇧←）") { app.skip(direction: -1, fine: true) }
-        Button("前進 0.1 秒（⇧→）") { app.skip(direction: 1, fine: true) }
+        Button("Skip Back (←)") { app.skip(direction: -1) }
+        Button("Skip Forward (→)") { app.skip(direction: 1) }
+        Button("Skip Back 0.1 Seconds (⇧←)") { app.skip(direction: -1, fine: true) }
+        Button("Skip Forward 0.1 Seconds (⇧→)") { app.skip(direction: 1, fine: true) }
 
         Divider()
 
-        Toggle("循環播放（L）", isOn: Binding(get: { app.loop }, set: { _ in app.setLoop(!app.loop) }))
-        Toggle("等響度試聽（G）", isOn: Binding(get: { app.equalLoudness }, set: { _ in app.setEqualLoudness(!app.equalLoudness) }))
+        Toggle("Loop (L)", isOn: Binding(get: { app.loop }, set: { _ in app.setLoop(!app.loop) }))
+        Toggle("Loudness Match (G)", isOn: Binding(get: { app.equalLoudness }, set: { _ in app.setEqualLoudness(!app.equalLoudness) }))
 
         Divider()
 
-        Button("上一個檔案（↑）") { app.step(-1) }
-        Button("下一個檔案（↓）") { app.step(1) }
+        Button("Previous File (↑)") { app.step(-1) }
+        Button("Next File (↓)") { app.step(1) }
     }
 }
 
@@ -183,9 +189,9 @@ private struct TrimMenuItems: View {
     let app: AppState
 
     var body: some View {
-        Button("起點設在播放位置（I）") { app.setTrimStartAtPlayhead() }
-        Button("終點設在播放位置（O）") { app.setTrimEndAtPlayhead() }
+        Button("Set Start to Playhead (I)") { app.setTrimStartAtPlayhead() }
+        Button("Set End to Playhead (O)") { app.setTrimEndAtPlayhead() }
         Divider()
-        Button("重設裁切") { app.resetTrim() }
+        Button("Reset Trim") { app.resetTrim() }
     }
 }

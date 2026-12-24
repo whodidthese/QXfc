@@ -66,19 +66,19 @@ struct MainView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 Toggle(isOn: Binding(get: { app.alwaysOnTop }, set: { app.setAlwaysOnTop($0) })) {
-                    Label("視窗置頂", systemImage: app.alwaysOnTop ? "pin.fill" : "pin")
+                    Label("Keep on Top", systemImage: app.alwaysOnTop ? "pin.fill" : "pin")
                 }
-                .help("讓視窗保持在其他視窗上面")
+                .help("Keep the window above other windows")
 
                 Toggle(isOn: Binding(get: { app.showEdit }, set: { _ in app.toggleEdit() })) {
-                    Label("編輯", systemImage: "slider.horizontal.3")
+                    Label("Edit", systemImage: "slider.horizontal.3")
                 }
-                .help("編輯面板：裁切、音量、轉檔（⌘1）")
+                .help("Edit panel: trim, volume, conversion (⌘1)")
 
                 Toggle(isOn: Binding(get: { app.showSide }, set: { _ in app.toggleSide() })) {
-                    Label("歷史與工作空間", systemImage: "sidebar.right")
+                    Label("History and Workspace", systemImage: "sidebar.right")
                 }
-                .help("歷史與工作空間（⌘2、⌘3）")
+                .help("History and Workspace (⌘2, ⌘3)")
             }
         }
         .background(WindowAccessor { window in

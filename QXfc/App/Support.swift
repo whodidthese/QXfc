@@ -19,10 +19,12 @@ enum AppEnvironment {
         return nil
     }()
 
+    static let isolatedSuite = "com.hotsteed.qxfc.isolated"
+
     static let defaults: UserDefaults = {
         guard isolatedRoot != nil else { return .standard }
         // 每次都從乾淨的設定開始。
-        let suite = "com.hotsteed.qxfc.isolated"
+        let suite = isolatedSuite
         guard let isolated = UserDefaults(suiteName: suite) else { return .standard }
         for key in isolated.persistentDomain(forName: suite)?.keys.map({ $0 }) ?? [] {
             isolated.removeObject(forKey: key)
@@ -37,7 +39,12 @@ enum AppEnvironment {
             url = isolatedRoot.appendingPathComponent("support", isDirectory: true)
         } else {
             let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            // 除錯版用自己的資料夾：不管怎麼啟動，都不會讀寫已安裝的 QXfc 的歷史紀錄。
+            #if DEBUG
+            url = base.appendingPathComponent("QXfc Debug", isDirectory: true)
+            #else
             url = base.appendingPathComponent("QXfc", isDirectory: true)
+            #endif
         }
         try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
         return url
@@ -46,7 +53,7 @@ enum AppEnvironment {
 
 /// 版面尺寸。
 enum Layout {
-    static let minLeftWidth: CGFloat = 540
+    static let minLeftWidth: CGFloat = 580
     static let defaultLeftWidth: CGFloat = 620
     static let sideWidth: CGFloat = 300
     static let compactHeight: CGFloat = 196
@@ -96,9 +103,9 @@ enum Format {
 
     static func channels(_ count: Int) -> String {
         switch count {
-        case 1: return "單聲道"
-        case 2: return "立體聲"
-        default: return "\(count) 聲道"
+        case 1: return String(localized: "Mono")
+        case 2: return String(localized: "Stereo")
+        default: return String(localized: "\(count) channels")
         }
     }
 
@@ -118,7 +125,7 @@ enum Format {
             parts.append(codec)
         } else {
             if let depth = info.bitDepth {
-                parts.append(info.isFloat ? "\(depth)-bit 浮點" : "\(depth)-bit")
+                parts.append(info.isFloat ? String(localized: "\(depth)-bit float") : "\(depth)-bit")
             }
             parts.append(info.codec)
         }

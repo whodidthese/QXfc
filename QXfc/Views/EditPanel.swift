@@ -10,7 +10,7 @@ struct EditPanel: View {
             trimHeader
             TrimStrip()
                 .frame(height: 54)
-            Toggle("切點加 5 毫秒淡入淡出，避免爆音", isOn: $app.fadeEnabled)
+            Toggle("Add a 5 ms fade in/out at cut points to avoid clicks", isOn: $app.fadeEnabled)
                 .toggleStyle(.checkbox)
                 .font(.callout)
 
@@ -21,8 +21,7 @@ struct EditPanel: View {
                 .font(.caption)
                 .foregroundStyle(gainSummary.isWarning ? Color.orange : Color.secondary)
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, Self.labelWidth + 8)
+                .modifier(RowIndent())
 
             Divider()
 
@@ -32,8 +31,17 @@ struct EditPanel: View {
                 .foregroundStyle(.tertiary)
                 .lineLimit(1)
                 .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, Self.labelWidth + 8)
+                .help(destinationHint)
+                .opacity(app.isExporting ? 0 : 1)
+                .overlay(alignment: .leading) {
+                    // 進度條放在這一行而不是按鈕旁邊，匯出時按鈕才不會被擠開。
+                    if app.isExporting {
+                        ProgressView(value: app.exportProgress)
+                            .progressViewStyle(.linear)
+                            .frame(width: 160)
+                    }
+                }
+                .modifier(RowIndent())
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
@@ -41,24 +49,15 @@ struct EditPanel: View {
         .disabled(app.track == nil)
     }
 
-    private static let labelWidth: CGFloat = 30
-
-    private func rowLabel(_ text: String) -> some View {
-        Text(text)
-            .font(.callout.weight(.medium))
-            .foregroundStyle(.secondary)
-            .frame(width: Self.labelWidth, alignment: .leading)
-    }
-
     // MARK: 裁切
 
     private var trimHeader: some View {
         HStack(spacing: 8) {
-            rowLabel("裁切")
+            RowLabel("Trim")
             Group {
-                Text("起 ") + Text(Format.time(Double(app.trimStart) / app.sampleRate)).foregroundColor(.primary)
-                Text("迄 ") + Text(Format.time(Double(app.trimEnd) / app.sampleRate)).foregroundColor(.primary)
-                Text("長度 ") + Text(Format.time(app.selectionSeconds)).foregroundColor(.primary)
+                Text("Start \(timeText(Double(app.trimStart) / app.sampleRate))")
+                Text("End \(timeText(Double(app.trimEnd) / app.sampleRate))")
+                Text("Length \(timeText(app.selectionSeconds))")
             }
             .font(.callout.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -67,65 +66,64 @@ struct EditPanel: View {
 
             Spacer(minLength: 4)
 
-            Button("起點") { app.setTrimStartAtPlayhead() }
-                .help("把起點設在目前的播放位置（I）")
-            Button("終點") { app.setTrimEndAtPlayhead() }
-                .help("把終點設在目前的播放位置（O）")
-            Button("重設") { app.resetTrim() }
+            Button("Set Start") { app.setTrimStartAtPlayhead() }
+                .help("Set the start to the current playback position (I)")
+            Button("Set End") { app.setTrimEndAtPlayhead() }
+                .help("Set the end to the current playback position (O)")
+            Button("Reset") { app.resetTrim() }
                 .disabled(!app.isTrimmed)
-                .help("取消裁切，回到完整長度")
+                .help("Clear the trim and use the full length")
         }
         .controlSize(.small)
+    }
+
+    private func timeText(_ seconds: Double) -> Text {
+        Text(verbatim: Format.time(seconds)).foregroundColor(.primary)
     }
 
     // MARK: 音量
 
     private var volumeRow: some View {
         HStack(spacing: 8) {
-            rowLabel("音量")
-            Picker("音量調整方式", selection: Binding(get: { app.gainChoice }, set: { app.setGainChoice($0) })) {
-                ForEach(GainChoice.allCases) { choice in
-                    Text(choice.title).tag(choice)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .frame(width: 214)
+            RowLabel("Volume")
+            SegmentedPicker(label: String(localized: "Volume Adjustment"), options: GainChoice.allCases,
+                            title: \.title, selection: app.gainChoice) { app.setGainChoice($0) }
 
             switch app.gainChoice {
             case .none:
                 EmptyView()
             case .loudness:
-                ValueStepper(label: "目標 LUFS", value: app.targetLUFS, step: 0.5,
+                ValueStepper(label: "Target LUFS", value: app.targetLUFS, step: 0.5,
                              format: { Format.decibels($0) }) { app.setTargetLUFS($0) }
-                ValueStepper(label: "峰值上限 dB", value: app.peakCeiling, step: 0.5,
+                ValueStepper(label: "Peak Limit dB", value: app.peakCeiling, step: 0.5,
                              format: { Format.decibels($0) }) { app.setPeakCeiling($0) }
             case .peak:
-                ValueStepper(label: "峰值 dB", value: app.peakCeiling, step: 0.5,
+                ValueStepper(label: "Peak dB", value: app.peakCeiling, step: 0.5,
                              format: { Format.decibels($0) }) { app.setPeakCeiling($0) }
             case .manual:
-                ValueStepper(label: "增益 dB", value: app.manualGainDB, step: 0.5,
+                ValueStepper(label: "Gain dB", value: app.manualGainDB, step: 0.5,
                              format: { Format.decibels($0, showPlus: true) }) { app.setManualGain($0) }
             }
-            Spacer(minLength: 0)
         }
-        .frame(height: 30)
+        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: 30, alignment: .leading)
     }
 
-    /// 用一句話說明音量調整的結果。
+    /// 用一句話說明音量調整的結果。每一種情況都是一個完整的句子，翻譯時才能自由調整語序。
     private var gainSummary: (text: String, isWarning: Bool) {
         guard app.track != nil else { return ("", false) }
-        guard let loudness = app.editLoudness else { return ("分析中…", false) }
-        let scope = app.isTrimmed ? "選取範圍" : "目前"
+        guard let loudness = app.editLoudness else { return (String(localized: "Analyzing…"), false) }
 
         guard let plan = app.gainPlan else {
             let level = loudness.integratedLUFS.map { Format.decibels($0) + " LUFS" }
-                ?? loudness.ungatedLUFS.map { "約 " + Format.decibels($0) + " LUFS" }
-                ?? "靜音"
-            return ("\(scope) \(level)，峰值 \(Format.decibels(loudness.truePeakDB)) dB。保持原本的音量。", false)
+                ?? loudness.ungatedLUFS.map { String(localized: "approx. \(Format.decibels($0)) LUFS") }
+                ?? String(localized: "silent")
+            let peak = Format.decibels(loudness.truePeakDB)
+            return (app.isTrimmed
+                ? String(localized: "Selection is \(level), peak \(peak) dB. Volume stays unchanged.")
+                : String(localized: "Currently \(level), peak \(peak) dB. Volume stays unchanged."), false)
         }
         let gain = Format.decibels(plan.appliedDB, showPlus: true) + " dB"
-        let peak = "峰值 " + Format.decibels(plan.resultingPeakDB) + " dB"
+        let peak = Format.decibels(plan.resultingPeakDB)
         let lufs = plan.resultingLUFS.map { Format.decibels($0) + " LUFS" }
 
         switch app.gainChoice {
@@ -133,20 +131,21 @@ struct EditPanel: View {
             return ("", false)
         case .loudness:
             if plan.usedPeakFallback {
-                return ("聲音太短量不出 LUFS，改把峰值拉到 \(Format.decibels(app.peakCeiling)) dB（\(gain)）。", true)
+                let ceiling = Format.decibels(app.peakCeiling)
+                return (String(localized: "Too short to measure LUFS; setting the peak to \(ceiling) dB instead (\(gain))."), true)
             }
             if plan.limitedByPeak {
                 let wanted = Format.decibels(plan.requestedDB, showPlus: true)
-                return ("要 \(wanted) dB 才到目標，但會超過峰值上限，只加 \(gain) → \(lufs ?? "—")。", true)
+                return (String(localized: "Target needs \(wanted) dB; the peak limit allows only \(gain) → \(lufs ?? "—")."), true)
             }
-            return ("\(gain) → \(lufs ?? "—")，\(peak)。", false)
-        case .peak:
-            return ("\(gain) → \(peak)" + (lufs.map { "，\($0)。" } ?? "。"), false)
-        case .manual:
-            if plan.willClip {
-                return ("\(gain) → \(peak)，超過 0 dB 會爆音。", true)
+            return (String(localized: "\(gain) → \(lufs ?? "—"), peak \(peak) dB."), false)
+        case .manual where plan.willClip:
+            return (String(localized: "\(gain) → peak \(peak) dB. Above 0 dB the sound will clip."), true)
+        case .peak, .manual:
+            if let lufs {
+                return (String(localized: "\(gain) → peak \(peak) dB, \(lufs)."), false)
             }
-            return ("\(gain) → \(peak)" + (lufs.map { "，\($0)。" } ?? "。"), false)
+            return (String(localized: "\(gain) → peak \(peak) dB."), false)
         }
     }
 
@@ -155,41 +154,36 @@ struct EditPanel: View {
     private var outputRow: some View {
         @Bindable var app = app
         return HStack(spacing: 8) {
-            rowLabel("輸出")
-            Picker("輸出格式", selection: $app.chosenFormat) {
-                Text("與來源相同（\(sourceFormatName)）").tag(OutputFormat?.none)
+            RowLabel("Output")
+            Picker("Output Format", selection: $app.chosenFormat) {
+                Text("Same as Source (\(sourceFormatName))").tag(OutputFormat?.none)
                 Divider()
                 ForEach(OutputFormat.allCases) { format in
                     Text(format.displayName).tag(OutputFormat?.some(format))
                 }
             }
             .labelsHidden()
-            .frame(width: 176)
+            .fixedSize()
 
             if app.resolvedFormat.isLossy {
-                Picker("位元率", selection: $app.bitrate) {
+                Picker("Bitrate", selection: $app.bitrate) {
                     ForEach(AppState.bitrateOptions, id: \.self) { rate in
-                        Text("\(rate) kbps").tag(rate)
+                        Text(verbatim: "\(rate) kbps").tag(rate)
                     }
                 }
                 .labelsHidden()
-                .frame(width: 104)
+                .fixedSize()
             }
 
             Spacer(minLength: 4)
 
-            if app.isExporting {
-                ProgressView(value: app.exportProgress)
-                    .progressViewStyle(.linear)
-                    .frame(width: 56)
-            }
-            Button("另存新檔…") { app.exportAs() }
+            Button("Save As…") { app.exportAs() }
                 .disabled(app.isExporting)
-                .help("自己決定檔名與位置（⇧⌘S）")
-            Button("匯出") { app.exportQuick() }
+                .help("Choose the file name and location (⇧⌘S)")
+            Button("Export") { app.exportQuick() }
                 .buttonStyle(.borderedProminent)
                 .disabled(app.isExporting)
-                .help("用建議的檔名直接存檔（⌘E）")
+                .help("Save with the suggested file name (⌘E)")
         }
     }
 
@@ -203,8 +197,48 @@ struct EditPanel: View {
     private var destinationHint: String {
         guard app.track != nil, let directory = app.exportDirectory else { return "" }
         let name = app.suggestedExportName + "." + app.resolvedFormat.fileExtension
-        let place = app.workspace.url != nil ? "工作空間「\(directory.lastPathComponent)」" : "來源資料夾「\(directory.lastPathComponent)」"
-        return "匯出到\(place)：\(name)（同名時自動加序號，不會覆寫）"
+        let folder = directory.lastPathComponent
+        return app.workspace.url != nil
+            ? String(localized: "Exports to workspace “\(folder)”: \(name) (never overwrites; adds a number)")
+            : String(localized: "Exports to folder “\(folder)”: \(name) (never overwrites; adds a number)")
+    }
+}
+
+/// 編輯面板每一列開頭的標籤。
+///
+/// 寬度取三個標籤裡最寬的一個，換語言時各列仍然對齊。中文沿用原本的 30。
+private struct RowLabel: View {
+    private static let all: [LocalizedStringKey] = ["Trim", "Volume", "Output"]
+    private let text: LocalizedStringKey?
+
+    /// 不給文字時只佔位，用來讓說明文字對齊標籤後面的內容。
+    init(_ text: LocalizedStringKey? = nil) {
+        self.text = text
+    }
+
+    var body: some View {
+        ZStack(alignment: .leading) {
+            ForEach(Self.all.indices, id: \.self) { index in
+                Text(Self.all[index]).hidden()
+            }
+            if let text { Text(text) }
+        }
+        .font(.callout.weight(.medium))
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+        .fixedSize()
+        .frame(minWidth: 30, alignment: .leading)
+    }
+}
+
+/// 把說明文字縮排到和列標籤後面的內容對齊。
+private struct RowIndent: ViewModifier {
+    func body(content: Content) -> some View {
+        HStack(spacing: 8) {
+            RowLabel().frame(height: 0)
+            content
+            Spacer(minLength: 0)
+        }
     }
 }
 
@@ -262,13 +296,13 @@ private struct TrimStrip: View {
                 handle(isStart: true)
                     .offset(x: startX - Self.handleWidth)
                     .gesture(dragGesture(isStart: true, inner: inner))
-                    .help("拖曳調整起點")
-                    .accessibilityLabel("裁切起點")
+                    .help("Drag to adjust the start")
+                    .accessibilityLabel("Trim Start")
                 handle(isStart: false)
                     .offset(x: endX)
                     .gesture(dragGesture(isStart: false, inner: inner))
-                    .help("拖曳調整終點")
-                    .accessibilityLabel("裁切終點")
+                    .help("Drag to adjust the end")
+                    .accessibilityLabel("Trim End")
             }
         }
     }

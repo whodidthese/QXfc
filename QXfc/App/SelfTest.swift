@@ -42,12 +42,22 @@ enum SelfTest {
 
     private static func keyEvent(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags,
                                  window: NSWindow?) -> NSEvent? {
-        NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: modifiers,
-            timestamp: ProcessInfo.processInfo.systemUptime,
-            windowNumber: window?.windowNumber ?? 0, context: nil,
-            characters: characters, charactersIgnoringModifiers: characters,
-            isARepeat: false, keyCode: keyCode)
+        DebugHarness.keyEvent(characters, keyCode: keyCode, modifiers: modifiers, window: window)
+    }
+
+    /// 編輯面板裡音量列的分段選擇器。編輯面板沒開時為 nil。
+    private static func volumePicker() -> NSSegmentedControl? {
+        func find(_ view: NSView) -> NSSegmentedControl? {
+            if let control = view as? NSSegmentedControl, control.segmentCount == GainChoice.allCases.count {
+                return control
+            }
+            return view.subviews.lazy.compactMap(find).first
+        }
+        return AppState.shared.windowController.window?.contentView.flatMap(find)
+    }
+
+    private static func volumePickerFrame() -> CGRect? {
+        volumePicker().map { $0.convert($0.bounds, to: nil) }
     }
 
     /// 送一個按鍵給主視窗。⌘ 組合鍵交給主選單，單鍵交給 `KeyShortcuts`，和使用者按鍵時走的是同一段程式。
@@ -201,6 +211,9 @@ enum SelfTest {
         check("⌘2：打開歷史", press("2", keyCode: 19, modifiers: .command) && app.showSide && app.sideTab == .history)
         check("視窗：往右長出側邊面板",
               contentSize().width == Layout.defaultLeftWidth + Layout.sideWidth + 1, "\(contentSize())")
+        // 剛打開編輯面板、還沒排版完就再改變視窗大小，是第一次開面板時標籤被蓋住的重現條件。
+        await wait(0.3)
+        let firstOpen = volumePickerFrame()
         check("⌘3：切到工作空間", press("3", keyCode: 20, modifiers: .command) && app.showSide && app.sideTab == .workspace)
         check("⌘3：再按一次收起", press("3", keyCode: 20, modifiers: .command) && !app.showSide)
         check("⌘1：收起編輯面板", press("1", keyCode: 18, modifiers: .command) && !app.showEdit)
@@ -210,6 +223,21 @@ enum SelfTest {
         app.seek(toFraction: 0.25)
         check("I：起點設在播放位置（自動打開編輯面板）",
               press("i", keyCode: 34) && app.showEdit && app.trimStart == app.position && app.trimStart > 0)
+        await wait(0.3)
+        let reopened = volumePickerFrame()
+        // 溢出時選擇器會變寬並往左偏，蓋到「音量」標籤；重新打開面板就會恢復正常，所以拿兩次的位置比對。
+        check("第一次開編輯面板：分段選擇器的位置正確，沒有蓋到音量標籤",
+              firstOpen != nil && firstOpen?.minX == reopened?.minX && firstOpen?.width == reopened?.width,
+              "第一次 \(String(describing: firstOpen)) 重新打開 \(String(describing: reopened))")
+        let picker = volumePicker()
+        var switched = picker != nil
+        for (index, choice) in GainChoice.allCases.enumerated().reversed() {
+            // 和滑鼠點選時一樣：控制項先換到那一段，再送出動作。
+            picker?.selectedSegment = index
+            picker?.sendAction(picker?.action, to: picker?.target)
+            switched = switched && app.gainChoice == choice
+        }
+        check("音量：點選分段選擇器會切換方式", switched, "\(app.gainChoice)")
         app.seek(toFraction: 0.75)
         check("O：終點設在播放位置", press("o", keyCode: 31) && app.trimEnd == app.position && app.isTrimmed)
         check("裁切：選取 4 秒", abs(app.selectionSeconds - 4) < 0.01, "\(app.selectionSeconds)")
@@ -396,6 +424,36 @@ enum SelfTest {
         check("循環：播完後繼續播", app.isPlaying)
         app.pause()
         app.setLoop(false)
+
+        // MARK: 語言設定與設定視窗
+
+        let identifier = Bundle.main.bundleIdentifier ?? ""
+        func realLanguages() -> [String]? {
+            UserDefaults.standard.persistentDomain(forName: identifier)?["AppleLanguages"] as? [String]
+        }
+        let realBefore = realLanguages()
+        check("語言：預設是跟隨系統", LanguageSetting.current == nil)
+        for language in AppLanguage.allCases {
+            LanguageSetting.current = language
+            let stored = AppEnvironment.defaults.persistentDomain(forName: AppEnvironment.isolatedSuite)?["AppleLanguages"] as? [String]
+            check("語言：寫入並讀回 \(language.rawValue)",
+                  LanguageSetting.current == language && stored == [language.rawValue], "\(stored ?? [])")
+        }
+        LanguageSetting.current = nil
+        check("語言：跟隨系統會移除設定",
+              LanguageSetting.current == nil
+              && AppEnvironment.defaults.persistentDomain(forName: AppEnvironment.isolatedSuite)?["AppleLanguages"] == nil)
+        check("語言：沒有寫到正式的設定", realLanguages() == realBefore)
+        let codes = ["en-TW", "ja-TW", "zh-Hant-TW", "zh-HK", "zh-Hans-CN", "zh-CN", "fr-FR"]
+        let recognized = codes.map { AppLanguage(identifier: $0) }
+        check("語言：認得系統寫的地區代碼",
+              recognized == [.english, .japanese, .traditionalChinese, .traditionalChinese,
+                             .simplifiedChinese, .simplifiedChinese, nil], "\(recognized)")
+        check("⌘,：打開設定視窗",
+              press(",", keyCode: 43, modifiers: .command))
+        check("設定視窗：有顯示出來", await waitUntil { DebugHarness.settingsWindow != nil },
+              "\(NSApp.windows.map { $0.identifier?.rawValue ?? "?" })")
+        DebugHarness.settingsWindow?.close()
 
         // MARK: 收尾
 

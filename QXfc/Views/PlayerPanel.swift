@@ -47,10 +47,10 @@ private struct EmptyState: View {
                 Image(systemName: "waveform")
                     .font(.system(size: 28, weight: .light))
                     .foregroundStyle(.tertiary)
-                Text("拖入音訊檔開始試聽")
+                Text("Drop an audio file here to start listening")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                Text("也可以按 ⌘O 開啟，或按 ⌘V 貼上")
+                Text("Or press ⌘O to open, ⌘V to paste")
                     .font(.caption)
                     .foregroundStyle(.tertiary)
             }
@@ -72,19 +72,19 @@ private struct VideoBadge: View {
         Button {
             showInfo.toggle()
         } label: {
-            Chip(systemImage: "film", text: "影片", tint: .orange)
+            Chip(systemImage: "film", text: String(localized: "Video"), tint: .orange)
         }
         .buttonStyle(.plain)
-        .help("這是影片檔，QXfc 只播放音軌。需要純聲音檔請另存新檔。")
+        .help("This is a video file. QXfc plays only its audio track. To get an audio-only file, use Save As.")
         .popover(isPresented: $showInfo, arrowEdge: .bottom) {
             VStack(alignment: .leading, spacing: 10) {
-                Label("這是影片檔", systemImage: "film")
+                Label("This is a video file", systemImage: "film")
                     .font(.headline)
-                Text("QXfc 只播放它的音軌，不顯示畫面。\n需要純聲音檔時，請另存成音訊格式。")
+                Text("QXfc plays only its audio track and doesn’t show the picture.\nTo get an audio-only file, save it in an audio format.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("另存純聲音…") {
+                Button("Save Audio Only…") {
                     showInfo = false
                     app.exportAs()
                 }
@@ -93,6 +93,9 @@ private struct VideoBadge: View {
             .padding(14)
             .frame(width: 260, alignment: .leading)
         }
+        #if DEBUG
+        .onAppear { showInfo = AppEnvironment.value(after: "--badge-info") == "1" }
+        #endif
     }
 }
 
@@ -114,10 +117,10 @@ private struct TransportBar: View {
             }
             .buttonStyle(.plain)
             .disabled(app.track == nil)
-            .help("播放／暫停（空白鍵）")
-            .accessibilityLabel(app.isPlaying ? "暫停" : "播放")
+            .help("Play/Pause (Space)")
+            .accessibilityLabel(app.isPlaying ? "Pause" : "Play")
 
-            IconToggle(systemImage: "repeat", help: "循環播放（L）", isOn: app.loop) {
+            IconToggle(systemImage: "repeat", help: "Loop (L)", isOn: app.loop) {
                 app.setLoop(!app.loop)
             }
 
@@ -147,9 +150,9 @@ private struct TransportBar: View {
                 Slider(value: Binding(get: { app.volume }, set: { app.setVolume($0) }), in: 0...1)
                     .controlSize(.small)
                     .frame(width: 72)
-                    .accessibilityLabel("音量")
+                    .accessibilityLabel("Volume")
             }
-            .help("音量")
+            .help("Volume")
         }
     }
 
@@ -170,12 +173,12 @@ private struct LoudnessChip: View {
     var body: some View {
         if let loudness {
             ViewThatFits(in: .horizontal) {
-                Chip(text: lufsText(loudness) + " · 峰值 " + Format.decibels(loudness.truePeakDB) + " dB")
+                Chip(text: String(localized: "\(lufsText(loudness)) · Peak \(Format.decibels(loudness.truePeakDB)) dB"))
                 Chip(text: lufsText(loudness))
             }
             .help(detail(loudness))
         } else {
-            Chip(text: "分析中…")
+            Chip(text: String(localized: "Analyzing…"))
         }
     }
 
@@ -186,21 +189,21 @@ private struct LoudnessChip: View {
         if let estimate = loudness.ungatedLUFS {
             return "≈ " + Format.decibels(estimate) + " LUFS"
         }
-        return "靜音"
+        return String(localized: "Silent")
     }
 
     private func detail(_ loudness: LoudnessResult) -> String {
         var lines: [String] = []
         if let integrated = loudness.integratedLUFS {
-            lines.append("整體響度：\(Format.decibels(integrated)) LUFS")
+            lines.append(String(localized: "Integrated loudness: \(Format.decibels(integrated)) LUFS"))
         } else if let estimate = loudness.ungatedLUFS {
-            lines.append("聲音短於 0.4 秒，量不出標準的整體響度。")
-            lines.append("整段的響度估計：\(Format.decibels(estimate)) LUFS")
+            lines.append(String(localized: "Shorter than 0.4 seconds, so standard integrated loudness can’t be measured."))
+            lines.append(String(localized: "Estimated loudness of the whole file: \(Format.decibels(estimate)) LUFS"))
         } else {
-            lines.append("這個檔案是靜音。")
+            lines.append(String(localized: "This file is silent."))
         }
-        lines.append("真實峰值：\(Format.decibels(loudness.truePeakDB, digits: 2)) dB")
-        lines.append("取樣峰值：\(Format.decibels(loudness.samplePeakDB, digits: 2)) dB")
+        lines.append(String(localized: "True peak: \(Format.decibels(loudness.truePeakDB, digits: 2)) dB"))
+        lines.append(String(localized: "Sample peak: \(Format.decibels(loudness.samplePeakDB, digits: 2)) dB"))
         return lines.joined(separator: "\n")
     }
 }
@@ -233,8 +236,8 @@ private struct EqualLoudnessToggle: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .help("等響度試聽（G）：播放時把音量對齊到 \(Format.decibels(app.targetLUFS)) LUFS，方便公平比較。不會更動檔案。")
-        .accessibilityLabel("等響度試聽")
+        .help("Loudness match (G): adjusts playback volume to \(Format.decibels(app.targetLUFS)) LUFS for a fair comparison. The file isn’t changed.")
+        .accessibilityLabel("Loudness Match")
         .accessibilityAddTraits(app.equalLoudness ? .isSelected : [])
     }
 }

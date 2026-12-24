@@ -14,7 +14,7 @@ enum OutputFormat: String, CaseIterable, Codable, Identifiable {
         case .wav: return "WAV"
         case .aiff: return "AIFF"
         case .flac: return "FLAC"
-        case .m4a: return "M4A（AAC）"
+        case .m4a: return String(localized: "M4A (AAC)")
         case .mp3: return "MP3"
         }
     }
@@ -63,9 +63,9 @@ enum ExportError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .emptyRange: return "選取的範圍沒有內容"
-        case .cannotCreateBuffer: return "無法配置音訊緩衝區"
-        case .conversionFailed: return "取樣率轉換失敗"
+        case .emptyRange: return String(localized: "The selected range is empty")
+        case .cannotCreateBuffer: return String(localized: "Couldn’t allocate an audio buffer")
+        case .conversionFailed: return String(localized: "Sample rate conversion failed")
         }
     }
 }

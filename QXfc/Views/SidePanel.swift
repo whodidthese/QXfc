@@ -6,9 +6,9 @@ struct SidePanel: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("側邊面板", selection: Binding(get: { app.sideTab }, set: { app.setSideTab($0) })) {
-                Text("歷史").tag(SideTab.history)
-                Text("工作空間").tag(SideTab.workspace)
+            Picker("Side Panel", selection: Binding(get: { app.sideTab }, set: { app.setSideTab($0) })) {
+                Text("History").tag(SideTab.history)
+                Text("Workspace").tag(SideTab.workspace)
             }
             .pickerStyle(.segmented)
             .labelsHidden()
@@ -88,8 +88,8 @@ private struct FileRow: View {
 
 private struct EmptyListMessage: View {
     let systemImage: String
-    let title: String
-    let detail: String
+    let title: LocalizedStringKey
+    let detail: LocalizedStringKey
 
     var body: some View {
         VStack(spacing: 6) {
@@ -118,8 +118,8 @@ private struct HistoryList: View {
     var body: some View {
         let entries = app.history.entries
         if entries.isEmpty {
-            EmptyListMessage(systemImage: "clock", title: "還沒有歷史紀錄",
-                             detail: "播放過的檔案會列在這裡，\n點一下就能再聽一次。")
+            EmptyListMessage(systemImage: "clock", title: "No history yet",
+                             detail: "Files you play are listed here.\nClick one to hear it again.")
         } else {
             VStack(spacing: 0) {
                 ScrollView {
@@ -132,14 +132,14 @@ private struct HistoryList: View {
                 }
                 Divider()
                 HStack {
-                    Text("\(entries.count) 個檔案 · ↑↓ 切換")
+                    Text("\(entries.count) files · ↑↓ to switch")
                         .font(.caption)
                         .foregroundStyle(.tertiary)
                     Spacer()
-                    Button("清除") { app.history.clear() }
+                    Button("Clear") { app.history.clear() }
                         .buttonStyle(.link)
                         .font(.caption)
-                        .help("清除歷史紀錄。檔案本身不會被刪除。")
+                        .help("Clear the history. The files themselves aren’t deleted.")
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
@@ -165,17 +165,17 @@ private struct HistoryList: View {
         }
         .onDrag { NSItemProvider(object: entry.url as NSURL) }
         .contextMenu {
-            Button("在 Finder 顯示") { app.revealInFinder(entry.url) }
+            Button("Show in Finder") { app.revealInFinder(entry.url) }
                 .disabled(missing)
-            Button("複製到工作空間") { app.copyToWorkspace(entry.url) }
+            Button("Copy to Workspace") { app.copyToWorkspace(entry.url) }
                 .disabled(missing)
             Divider()
-            Button("從歷史移除") { app.history.remove(entry) }
+            Button("Remove from History") { app.history.remove(entry) }
         }
     }
 
     private func subtitle(_ entry: HistoryEntry, missing: Bool) -> String {
-        if missing { return "找不到檔案（可能已搬走或刪除）" }
+        if missing { return String(localized: "File missing (moved or deleted?)") }
         var parts = [entry.folderName]
         if let lufs = entry.lufs { parts.append(Format.decibels(lufs) + " LUFS") }
         return parts.joined(separator: " · ")
@@ -190,7 +190,8 @@ private struct WorkspaceList: View {
     private static let dateFormatter: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
-        formatter.locale = Locale(identifier: "zh-Hant")
+        // 用介面實際顯示的語言，不用系統地區，兩者可能不同。
+        formatter.locale = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
         return formatter
     }()
 
@@ -199,10 +200,10 @@ private struct WorkspaceList: View {
         if app.workspace.url == nil {
             VStack(spacing: 12) {
                 EmptyListMessage(
-                    systemImage: "folder.badge.plus", title: "還沒有工作空間",
-                    detail: "選一個資料夾來收集要比較的檔案與匯出的成果，\n原始檔不會被更動。")
+                    systemImage: "folder.badge.plus", title: "No workspace yet",
+                    detail: "Choose a folder to collect files to compare and your exports.\nOriginal files are never changed.")
                     .frame(maxHeight: 170)
-                Button("選擇資料夾…") { app.workspace.choose() }
+                Button("Choose Folder…") { app.workspace.choose() }
                 if !app.workspace.recents.isEmpty {
                     recentsMenu
                         .fixedSize()
@@ -215,20 +216,21 @@ private struct WorkspaceList: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
                         folderMenu
-                        Spacer(minLength: 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         Button {
                             app.copyCurrentToWorkspace()
                         } label: {
-                            Label("加入目前檔案", systemImage: "plus")
+                            Label("Add Current File", systemImage: "plus")
                         }
                         .controlSize(.small)
+                        .fixedSize()
                         .disabled(app.track == nil || app.track.map { app.workspace.contains($0.url) } == true)
-                        .help("把目前播放的檔案複製到工作空間（⌘D）")
+                        .help("Copy the current file to the workspace (⌘D)")
                     }
-                    Toggle("載入時自動複製到工作空間", isOn: $workspace.autoCopy)
+                    Toggle("Copy files to the workspace when loaded", isOn: $workspace.autoCopy)
                         .toggleStyle(.checkbox)
                         .font(.caption)
-                        .help("開啟後，之後載入的檔案都會先複製一份進來，播放與編輯的都是副本。")
+                        .help("When on, files you load are copied here first, and you play and edit the copy.")
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
@@ -236,8 +238,8 @@ private struct WorkspaceList: View {
                 Divider()
 
                 if app.workspace.files.isEmpty {
-                    EmptyListMessage(systemImage: "tray", title: "資料夾裡還沒有音訊檔",
-                                     detail: "按「加入目前檔案」，\n或把匯出的成果存到這裡。")
+                    EmptyListMessage(systemImage: "tray", title: "No audio files in this folder yet",
+                                     detail: "Click “Add Current File”,\nor export your results here.")
                 } else {
                     ScrollView {
                         LazyVStack(spacing: 2) {
@@ -249,7 +251,7 @@ private struct WorkspaceList: View {
                     }
                     Divider()
                     HStack {
-                        Text("\(app.workspace.files.count) 個檔案 · ↑↓ 切換")
+                        Text("\(app.workspace.files.count) files · ↑↓ to switch")
                             .font(.caption)
                             .foregroundStyle(.tertiary)
                         Spacer()
@@ -263,11 +265,11 @@ private struct WorkspaceList: View {
 
     private var folderMenu: some View {
         Menu {
-            Button("在 Finder 打開") { app.workspace.revealInFinder() }
-            Button("選擇其他資料夾…") { app.workspace.choose() }
+            Button("Open in Finder") { app.workspace.revealInFinder() }
+            Button("Choose Another Folder…") { app.workspace.choose() }
             if app.workspace.recents.count > 1 {
                 Divider()
-                Section("最近的工作空間") {
+                Section("Recent Workspaces") {
                     ForEach(app.workspace.recents, id: \.path) { recent in
                         Button(recent.lastPathComponent) { app.workspace.setCurrent(recent) }
                             .disabled(recent.path == app.workspace.url?.path || !recent.isDirectoryOnDisk)
@@ -275,7 +277,7 @@ private struct WorkspaceList: View {
                 }
             }
             Divider()
-            Button("關閉工作空間") { app.workspace.setCurrent(nil) }
+            Button("Close Workspace") { app.workspace.setCurrent(nil) }
         } label: {
             Label(app.workspace.name ?? "", systemImage: "folder.fill")
                 .font(.callout.weight(.medium))
@@ -283,13 +285,11 @@ private struct WorkspaceList: View {
                 .truncationMode(.middle)
         }
         .menuStyle(.borderlessButton)
-        .fixedSize()
-        .frame(maxWidth: 150, alignment: .leading)
         .help(app.workspace.url?.path ?? "")
     }
 
     private var recentsMenu: some View {
-        Menu("最近的工作空間") {
+        Menu("Recent Workspaces") {
             ForEach(app.workspace.recents, id: \.path) { recent in
                 Button(recent.lastPathComponent) { app.workspace.setCurrent(recent) }
                     .disabled(!recent.isDirectoryOnDisk)
@@ -313,9 +313,9 @@ private struct WorkspaceList: View {
         }
         .onDrag { NSItemProvider(object: file.url as NSURL) }
         .contextMenu {
-            Button("在 Finder 顯示") { app.revealInFinder(file.url) }
+            Button("Show in Finder") { app.revealInFinder(file.url) }
             Divider()
-            Button("移到垃圾桶", role: .destructive) { app.trash(file) }
+            Button("Move to Trash", role: .destructive) { app.trash(file) }
         }
     }
 }

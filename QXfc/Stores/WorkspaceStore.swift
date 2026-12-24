@@ -56,8 +56,8 @@ final class WorkspaceStore {
 
     func choose() {
         let panel = NSOpenPanel()
-        panel.title = "選擇工作空間資料夾"
-        panel.prompt = "選擇"
+        panel.title = String(localized: "Choose a Workspace Folder")
+        panel.prompt = String(localized: "Choose")
         panel.canChooseFiles = false
         panel.canChooseDirectories = true
         panel.canCreateDirectories = true
