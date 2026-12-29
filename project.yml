@@ -12,8 +12,8 @@ options:
 settings:
   base:
     SWIFT_VERSION: "5.0"
-    MARKETING_VERSION: "0.1.1"
-    CURRENT_PROJECT_VERSION: "2"
+    MARKETING_VERSION: "0.1.2"
+    CURRENT_PROJECT_VERSION: "3"
     DEVELOPMENT_TEAM: GQLJL6AM7K
     # MP3 編碼用 LAME，由 Scripts/build-lame.sh 從原始碼建置成動態函式庫，隨 App 附上。
     LAME_PREFIX: $(SRCROOT)/build/vendor/lame

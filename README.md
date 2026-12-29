@@ -22,7 +22,8 @@ The app is signed with a Developer ID and notarized by Apple.
 - **Loudness match**: plays every file at the same target loudness for a fair comparison, without changing the file.
 - **History**: files you have played are listed in the side panel. Click one to hear it again.
 - **Workspace**: choose a folder to collect copies of the files you are comparing. Exports are saved there too.
-- **Edit and convert**: trim the start and end, with optional 5 ms fades at the cuts (on by default), adjust the volume, and export to WAV, AIFF, FLAC, M4A (AAC) or MP3.
+- **Edit and convert**: trim the start and end by dragging, typing exact times or using the playhead, with optional 5 ms fades at the cuts (on by default), adjust the volume, and export to WAV, AIFF, FLAC, M4A (AAC) or MP3.
+- **Zoom the trim waveform** by pinching or with the buttons, down to about 50 milliseconds, to place cuts precisely in long files.
 - **Originals are never overwritten.** Export adds a number if the file name is already taken.
 - **Input formats**: anything macOS can decode, including WAV, AIFF, CAF, FLAC, MP3, M4A, Ogg Vorbis and Opus. For video files (MP4, MOV, M4V), only the audio track is played, and you can save it as an audio file. WebM is not supported.
 - **Interface languages**: English, Traditional Chinese, Simplified Chinese and Japanese. QXfc follows the system language by default, and uses English when the system language is none of these. You can override the language in Settings (`⌘,`); the change takes effect after you restart the app.
@@ -48,6 +49,8 @@ The app is signed with a Developer ID and notarized by Apple.
 | `⌘V` | Open from the clipboard |
 | `⌘D` | Copy the current file to the workspace |
 | `⇧⌘R` | Show the current file in Finder |
+| `⌘+` / `⌘−` | Zoom the trim waveform in / out |
+| `⌘0` | Show the whole file in the trim waveform |
 | `⌘E` | Export with the suggested file name |
 | `⇧⌘S` | Save As… (choose the name and location) |
 | `⌘1` | Edit panel |
