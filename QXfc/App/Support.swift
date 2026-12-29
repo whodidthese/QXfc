@@ -80,11 +80,30 @@ enum Format {
             return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
         }
         if fraction {
-            let hundredths = Int((seconds * 100).rounded(.down))
+            // 1.15 × 100 的浮點結果略小於 115，直接捨去會少百分之一秒。補的量遠小於一個取樣。
+            let hundredths = Int((seconds * 100 + 1e-6).rounded(.down))
             return String(format: "%d:%02d.%02d", hundredths / 6000, (hundredths / 100) % 60, hundredths % 100)
         }
         let total = Int(seconds.rounded())
         return String(format: "%d:%02d", total / 60, total % 60)
+    }
+
+    /// 解析使用者輸入的時間：`秒`、`分:秒`、`時:分:秒`，秒可以有小數，全形數字與標點也接受。
+    /// 看不懂時回傳 nil。數值再大都會回傳有限的數字。
+    static func parseTime(_ text: String) -> Double? {
+        // 「。」是中文輸入法按句點鍵的結果，全形轉半形後是「｡」。
+        let normalized = (text.applyingTransform(.fullwidthToHalfwidth, reverse: false) ?? text)
+            .replacingOccurrences(of: "｡", with: ".")
+            .replacingOccurrences(of: "。", with: ".")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard normalized.range(of: #"^([0-9]+:){0,2}([0-9]+\.?[0-9]*|\.[0-9]+)$"#, options: .regularExpression) != nil
+        else { return nil }
+        var total = 0.0
+        for (index, part) in normalized.split(separator: ":").enumerated() {
+            guard let value = Double(part), index == 0 || value < 60 else { return nil }
+            total = total * 60 + value
+        }
+        return min(total, .greatestFiniteMagnitude)
     }
 
     /// 分貝或 LUFS 數值，例如 `−14.3`、`+3.0`。

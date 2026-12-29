@@ -55,8 +55,16 @@ struct EditPanel: View {
         HStack(spacing: 8) {
             RowLabel("Trim")
             Group {
-                Text("Start \(timeText(Double(app.trimStart) / app.sampleRate))")
-                Text("End \(timeText(Double(app.trimEnd) / app.sampleRate))")
+                HStack(spacing: 4) {
+                    Text("Start").accessibilityHidden(true)
+                    TrimTimeField(isStart: true, label: String(localized: "Trim Start Time"),
+                                  help: "Type a start time, such as 83.25 or 1:23.25. Return applies it, Esc cancels.")
+                }
+                HStack(spacing: 4) {
+                    Text("End").accessibilityHidden(true)
+                    TrimTimeField(isStart: false, label: String(localized: "Trim End Time"),
+                                  help: "Type an end time, such as 83.25 or 1:23.25. Return applies it, Esc cancels.")
+                }
                 Text("Length \(timeText(app.selectionSeconds))")
             }
             .font(.callout.monospacedDigit())

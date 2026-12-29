@@ -34,6 +34,8 @@ PLUCK="$WORK/samples/pluck_96k_f32.wav"
 SHORT="$WORK/samples/sfx_short_250ms.wav"
 VIDEO="$WORK/samples/video.mp4"
 cp "$PINK" "$PLUCK" "$SHORT" "$WORK/Game SFX/"
+LONG="$WORK/samples/long.wav"
+ffmpeg -hide_banner -loglevel error -y -f lavfi -i "anoisesrc=color=pink:d=3590:a=0.25:r=8000" -c:a pcm_u8 "$LONG"
 # 最小寬度以程式裡的值為準。
 MIN_WIDTH="$(sed -n 's/.*minLeftWidth: CGFloat = \([0-9]*\).*/\1/p' QXfc/App/Support.swift)"
 MIN=(-window.leftWidth "$MIN_WIDTH")
@@ -56,6 +58,9 @@ cp "$WORK/shots/menu.txt" "$OUT/menu.txt"
 shot compact --open "$PINK" --seek 0.35
 shot compact-min "${MIN[@]}" --open "$PINK" --equal 1 --seek 0.35
 shot edit-off-min "${MIN[@]}" --open "$PINK" --panels edit --gain none --trim 0.2,0.8
+shot edit-typing-min "${MIN[@]}" --open "$PINK" --panels edit --gain none --trim 0.2,0.8 --type-start 0:02.5
+# 接近一小時的檔案：三個時間都是最寬的 8 個字元，裁切那一列最擠。
+shot edit-long-min "${MIN[@]}" --open "$LONG" --panels edit --gain none --trim 0.2,1
 shot edit-loudness-min "${MIN[@]}" --open "$PINK" --panels edit --gain loudness
 shot edit-loudness-short-min "${MIN[@]}" --open "$SHORT" --panels edit --gain loudness
 shot edit-peak-min "${MIN[@]}" --open "$PLUCK" --panels edit --gain peak --trim 0.1,0.6

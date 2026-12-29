@@ -71,7 +71,7 @@ Scripts/release.sh --skip-notarize
 Scripts/build.sh test
 ```
 
-App 自我測試（在真正的 App 裡跑開檔、快捷鍵、裁切、匯出、貼上、工作空間、語言設定等流程，共 101 項）。全程靜音、在背景執行，設定與資料寫在暫存資料夾，不動到平常的使用紀錄；完整的輸出在 `build/selftest/output.txt`。需要 ffmpeg 產生樣本：
+App 自我測試（在真正的 App 裡跑開檔、快捷鍵、裁切、輸入裁切時間、匯出、貼上、工作空間、語言設定等流程，共 157 項）。全程靜音、在背景執行，設定與資料寫在暫存資料夾，不動到平常的使用紀錄；完整的輸出在 `build/selftest/output.txt`。需要 ffmpeg 產生樣本：
 
 ```bash
 Scripts/selftest.sh

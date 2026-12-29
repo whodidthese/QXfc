@@ -97,8 +97,9 @@ enum SelfTest {
     /// 載入一個檔案，等到它成為目前的檔案而且分析完成。
     private static func load(_ url: URL) async -> Bool {
         let app = AppState.shared
+        let previous = app.track?.id
         app.load(url, reorderHistory: false)
-        return await waitUntil { app.isCurrent(url) && app.track?.loudness != nil }
+        return await waitUntil { app.isCurrent(url) && app.track?.id != previous && app.track?.loudness != nil }
     }
 
     /// 按「匯出」，等它做完，回傳存好的檔案。
@@ -108,6 +109,307 @@ enum SelfTest {
         app.exportQuick()
         _ = await waitUntil(timeout: 20) { !app.isExporting && app.toast != nil }
         return app.toast?.fileURL
+    }
+
+    // MARK: 裁切時間欄位
+
+    private static func trimField(start: Bool) -> TrimTimeNSField? {
+        AppState.shared.windowController.window?.contentView.flatMap { TrimTimeNSField.find(isStart: start, in: $0) }
+    }
+
+    /// 送一個按鍵給 App，走完整的路徑：單鍵快捷鍵的監聽器、視窗、取得焦點的欄位。
+    private static func type(_ characters: String, keyCode: UInt16, modifiers: NSEvent.ModifierFlags = []) {
+        guard let event = keyEvent(characters, keyCode: keyCode, modifiers: modifiers,
+                                   window: AppState.shared.windowController.window) else { return }
+        NSApp.sendEvent(event)
+    }
+
+    private static func pressReturn() { type("\r", keyCode: 36) }
+    private static func pressEscape() { type("\u{1B}", keyCode: 53) }
+    private static func pressTab() { type("\t", keyCode: 48) }
+
+    private static func mouse(_ kind: NSEvent.EventType, at point: CGPoint, queued: Bool = false) {
+        guard let window = AppState.shared.windowController.window,
+              let event = NSEvent.mouseEvent(
+                with: kind, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1,
+                pressure: kind == .leftMouseUp ? 0 : 1)
+        else { return }
+        if queued { NSApp.postEvent(event, atStart: false) } else { NSApp.sendEvent(event) }
+    }
+
+    private static func click(at point: CGPoint) async {
+        // 放開的事件先排進佇列：有些控制項在按下時就進入自己的迴圈等它，等不到會停在那裡。
+        mouse(.leftMouseUp, at: point, queued: true)
+        mouse(.leftMouseDown, at: point)
+        await wait(0.15)
+    }
+
+    /// 欄位中心在視窗裡的位置。
+    private static func center(_ field: NSView?) -> CGPoint {
+        guard let field else { return .zero }
+        let frame = field.convert(field.bounds, to: nil)
+        return CGPoint(x: frame.midX, y: frame.midY)
+    }
+
+    /// 用滑鼠點進欄位，把內容換成指定的文字。不用按鍵打字，才不受使用者目前的輸入法影響。
+    private static func edit(start: Bool, _ text: String?) async {
+        let field = trimField(start: start)
+        await click(at: center(field))
+        if let text, let editor = field?.currentEditor() as? NSTextView {
+            editor.selectAll(nil)
+            editor.insertText(text, replacementRange: editor.selectedRange())
+        }
+    }
+
+    private static func isTyping() -> Bool {
+        AppState.shared.windowController.window?.firstResponder is NSText
+    }
+
+    private static func trimState() -> String {
+        let app = AppState.shared
+        return "trim=\(app.trimStart)..<\(app.trimEnd) 起=\(trimField(start: true)?.stringValue ?? "nil") "
+            + "迄=\(trimField(start: false)?.stringValue ?? "nil") typing=\(isTyping())"
+    }
+
+    /// 開始時要已經載入 8 秒、44.1 kHz 的 `pink`，編輯面板是關著的。
+    private static func runTrimInput(pink: URL, pluck: URL, tone: URL, work: URL, workspace: URL) async {
+        let app = AppState.shared
+
+        let valid: [(String, Double)] = [
+            ("83.25", 83.25), ("1:23.25", 83.25), ("1:02:03.5", 3723.5), ("83", 83), ("0", 0), (" 1:05 ", 65),
+            ("90:00", 5400), (".5", 0.5), ("5.", 5), ("１：２３．５", 83.5), ("\u{3000}１２。５", 12.5),
+        ]
+        for (text, seconds) in valid {
+            check("時間解析：「\(text)」", Format.parseTime(text) == seconds, "\(String(describing: Format.parseTime(text)))")
+        }
+        let invalid = ["", "  ", "abc", "-1", "\u{2212}1", "1:60", "1:60:00", "1:2:3:4", "1:", ":5", "1::2", "1.2.3", "1.5:20",
+                       "nan", "inf", "1e3", "0x10", "1 2", "+5"]
+        check("時間解析：看不懂的都不接受", invalid.allSatisfy { Format.parseTime($0) == nil },
+              "\(invalid.filter { Format.parseTime($0) != nil })")
+        let huge = String(repeating: "9", count: 400)
+        check("時間解析：極大的數值仍是有限的數字", Format.parseTime(huge)?.isFinite == true
+              && Format.parseTime("\(huge):59:59")?.isFinite == true)
+
+        // 焦點：打開面板、載入檔案都不能自動進入欄位。
+        app.toggleEdit()
+        await wait(0.3)
+        check("欄位：打開編輯面板後沒有取得焦點", trimField(start: true) != nil && !isTyping())
+        app.windowController.window?.recalculateKeyViewLoop()
+        app.windowController.window?.selectNextKeyView(nil)
+        check("欄位：系統自動選取時不接受焦點", !isTyping())
+        check("欄位：載入檔案", await load(pink))
+        app.pause()
+        await wait(0.1)
+        check("欄位：載入檔案後沒有取得焦點", !isTyping())
+        let end = app.frameCount
+
+        // Return 套用，快捷鍵恢復。
+        await edit(start: true, "1.10")
+        check("欄位：點一下就能輸入", isTyping() && trimField(start: true)?.isEditingTime == true, trimState())
+        check("欄位：輸入時單鍵快捷鍵不攔截", !press(" ", keyCode: 49) && !press("l", keyCode: 37))
+        pressReturn()
+        check("Return：套用，1.10 就是 1.10", app.trimStart == 48_510 && app.trimEnd == end
+              && trimField(start: true)?.stringValue == "0:01.10" && !isTyping(), trimState())
+        check("Return：不會順便從頭播放", !app.isPlaying)
+        type(" ", keyCode: 49)
+        check("Return 之後：空白鍵播放", app.isPlaying)
+        type(" ", keyCode: 49)
+        check("Return 之後：空白鍵暫停", !app.isPlaying)
+        app.seek(toFraction: 0.5)
+        type("i", keyCode: 34)
+        check("Return 之後：I 設起點，欄位跟著變", app.trimStart == app.position && app.trimStart > 100_000, trimState())
+        await wait(0.1)
+        check("I 之後：欄位顯示新的起點", trimField(start: true)?.stringValue == "0:04.00", trimState())
+        await edit(start: false, "０：０６．５")
+        pressReturn()
+        check("Return：全形數字", app.trimEnd == 286_650 && trimField(start: false)?.stringValue == "0:06.50", trimState())
+
+        // Esc 放棄。
+        var before = app.selectionRange
+        await edit(start: true, "2")
+        pressEscape()
+        check("Esc：放棄修改並離開", app.selectionRange == before && trimField(start: true)?.stringValue == "0:04.00"
+              && !isTyping(), trimState())
+
+        // 看不懂的輸入。
+        var rejected = true
+        for text in ["", "abc", "-1", "1:75", "inf"] {
+            await edit(start: true, text)
+            pressReturn()
+            rejected = rejected && app.selectionRange == before && trimField(start: true)?.stringValue == "0:04.00" && !isTyping()
+        }
+        check("無效的輸入：裁切點不變，恢復原本的顯示", rejected, trimState())
+
+        // 沒改文字就離開，一個取樣都不能動。
+        app.resetTrim()
+        app.setTrimStart(fraction: 0.123457)
+        app.setTrimEnd(fraction: 0.876543)
+        await wait(0.1)
+        before = app.selectionRange
+        await edit(start: true, nil)
+        let entered = isTyping()
+        pressReturn()
+        await edit(start: false, nil)
+        pressTab()
+        pressTab()
+        await click(at: CGPoint(x: center(trimField(start: true)).x, y: 8))
+        check("沒改文字就離開：裁切點一個取樣都沒動", entered && app.selectionRange == before && !isTyping(), trimState())
+
+        // Tab 與失去焦點。
+        app.resetTrim()
+        await edit(start: true, "1.5")
+        pressTab()
+        check("Tab：套用起點並移到終點", app.trimStart == 66_150 && trimField(start: false)?.isEditingTime == true
+              && isTyping(), trimState())
+        await edit(start: false, "5")
+        await click(at: center(trimField(start: true)))
+        check("點另一欄：套用終點並移到起點", app.trimEnd == 220_500 && trimField(start: true)?.isEditingTime == true, trimState())
+        pressEscape()
+        await edit(start: true, "2")
+        await click(at: CGPoint(x: center(trimField(start: true)).x, y: 8))
+        check("點欄位以外的地方：套用並離開", app.trimStart == 88_200 && !isTyping(), trimState())
+
+        // 夾住範圍。
+        await edit(start: true, "7")
+        pressReturn()
+        check("夾住：起點晚於終點時，起點停在終點前 10 毫秒", app.trimStart == 220_500 - 441 && app.trimEnd == 220_500
+              && trimField(start: true)?.stringValue == "0:04.99", trimState())
+        await edit(start: true, "3")
+        pressReturn()
+        await edit(start: false, "1")
+        pressReturn()
+        check("夾住：終點早於起點時，終點停在起點後 10 毫秒", app.trimStart == 132_300 && app.trimEnd == 132_741
+              && trimField(start: false)?.stringValue == "0:03.01", trimState())
+        await edit(start: false, huge)
+        pressReturn()
+        check("夾住：極大的終點就是檔案結尾", app.trimEnd == end && trimField(start: false)?.stringValue == "0:08.00", trimState())
+        await edit(start: true, "99999999999999:59:59")
+        pressReturn()
+        check("夾住：極大的起點", app.trimStart == end - 441 && app.trimEnd == end, trimState())
+        await edit(start: true, "0")
+        pressReturn()
+        check("夾住：起點 0", app.trimStart == 0 && !app.isTrimmed, trimState())
+
+        // 編輯中按按鈕、拖曳把手。
+        app.setTrimStart(fraction: 0.25)
+        await wait(0.1)
+        await edit(start: false, "3")
+        let row = center(trimField(start: true)).y
+        let width = app.windowController.window?.contentView?.bounds.width ?? 0
+        await click(at: CGPoint(x: width - 30, y: row))
+        check("編輯中按「重設」：捨棄輸入的文字", !app.isTrimmed && !isTyping()
+              && trimField(start: false)?.stringValue == "0:08.00", trimState())
+        await edit(start: false, "3")
+        // App 在背景時，SwiftUI 的手勢收不到程式送的滑鼠事件，所以直接呼叫把手手勢呼叫的方法。
+        app.setTrimStart(fraction: 0.1)
+        await wait(0.1)
+        check("編輯中移動把手：捨棄輸入的文字", app.trimStart > 0 && app.trimEnd == end && !isTyping()
+              && trimField(start: false)?.stringValue == "0:08.00", trimState())
+        app.seek(toFraction: 0.75)
+        await edit(start: false, "3")
+        app.setTrimStartAtPlayhead()
+        await wait(0.1)
+        check("編輯中設起點：捨棄輸入的文字，顯示新的值", app.trimStart == app.position && app.trimEnd == end
+              && !isTyping() && trimField(start: true)?.stringValue == "0:06.00", trimState())
+
+        // 編輯中匯出。
+        app.workspace.setCurrent(workspace)
+        app.chosenFormat = nil
+        app.setGainChoice(.none)
+        app.resetTrim()
+        await edit(start: false, "2.5")
+        app.dismissToast()
+        type("e", keyCode: 14, modifiers: .command)
+        _ = await waitUntil(timeout: 20) { !app.isExporting && app.toast != nil }
+        if let url = app.toast?.fileURL, let source = try? await AudioSource.open(url) {
+            check("編輯中按 ⌘E：匯出的是輸入的長度", source.info.frameCount == 110_250 && app.trimEnd == 110_250 && !isTyping()
+                  && url.lastPathComponent == "pink_44k_24bit_trim.wav",
+                  "\(source.info.frameCount) \(url.lastPathComponent) \(trimState())")
+            try? FileManager.default.removeItem(at: url)
+        } else {
+            check("編輯中按 ⌘E：匯出的檔案可以開啟", false, app.toast?.message ?? "")
+        }
+        app.workspace.setCurrent(nil)
+
+        // 編輯中換檔。
+        app.resetTrim()
+        await edit(start: false, "2")
+        check("編輯中換檔：載入", await load(tone))
+        app.pause()
+        await wait(0.1)
+        check("編輯中換檔：輸入的文字沒有套到新檔案", !app.isTrimmed && !isTyping()
+              && trimField(start: false)?.stringValue == "0:05.00", trimState())
+
+        // 編輯中收起面板。
+        await edit(start: true, "1")
+        app.toggleEdit()
+        await wait(0.2)
+        check("編輯中收起面板：套用，沒有留下焦點", app.trimStart == 48_000 && app.pendingInput == nil && !isTyping(), trimState())
+        type("l", keyCode: 37)
+        check("收起面板後：單鍵快捷鍵有效", app.loop)
+        app.setLoop(false)
+        app.toggleEdit()
+        await wait(0.2)
+        check("重新打開面板：沒有取得焦點", !isTyping() && trimField(start: true)?.stringValue == "0:01.00", trimState())
+
+        // 輸入的值和顯示的值一致：44.1、48、96 kHz 的每一個百分之一秒。
+        for url in [pink, tone, pluck] {
+            _ = await load(url)
+            app.pause()
+            app.resetTrim()
+            var wrong: [String] = []
+            for hundredths in 0..<Int(app.duration * 100) - 1 {
+                let text = String(format: "%d.%02d", hundredths / 100, hundredths % 100)
+                guard let seconds = Format.parseTime(text) else { wrong.append(text); continue }
+                app.setTrim(seconds: seconds, isStart: true)
+                let shown = Format.time(Double(app.trimStart) / app.sampleRate)
+                if shown != "0:0" + text { wrong.append("\(text)→\(shown)") }
+            }
+            check("往返：\(Format.sampleRate(app.sampleRate)) 每個百分之一秒都一致", wrong.isEmpty, "\(wrong.prefix(5))")
+            await edit(start: true, "1.15")
+            pressReturn()
+            check("往返：\(Format.sampleRate(app.sampleRate)) 欄位輸入 1.15", trimField(start: true)?.stringValue == "0:01.15", trimState())
+        }
+
+        // 一小時以上不顯示小數。
+        let long = work.appendingPathComponent("long.wav")
+        writeSilence(to: long, seconds: 3700)
+        app.load(long, reorderHistory: false)
+        check("長檔案：載入", await waitUntil { app.isCurrent(long) })
+        app.pause()
+        await wait(0.1)
+        await edit(start: true, "1:01:01.5")
+        pressReturn()
+        check("長檔案：時:分:秒", app.trimStart == 29_292_000 && trimField(start: true)?.stringValue == "1:01:01", trimState())
+        await wait(0.1)
+        let startFrame = trimField(start: true).map { $0.convert($0.bounds, to: nil) } ?? .zero
+        let endFrame = trimField(start: false).map { $0.convert($0.bounds, to: nil) } ?? .zero
+        check("長檔案：欄位放得下文字，兩欄沒有重疊",
+              startFrame.width >= (trimField(start: true)?.intrinsicContentSize.width ?? .infinity)
+              && startFrame.maxX < endFrame.minX, "\(startFrame) \(endFrame)")
+        await edit(start: true, nil)
+        pressReturn()
+        check("長檔案：沒改文字就離開，小數沒有被捨去", app.trimStart == 29_292_000, trimState())
+
+        app.toggleEdit()
+        _ = await load(pink)
+        app.pause()
+    }
+
+    /// 寫一個 8 kHz、16-bit、單聲道的靜音 WAV。內容用空洞檔案，不佔磁碟空間。
+    private static func writeSilence(to url: URL, seconds: Int) {
+        let bytes = UInt32(seconds * 16_000)
+        var header = Data()
+        func append<T: FixedWidthInteger>(_ value: T) { withUnsafeBytes(of: value.littleEndian) { header.append(contentsOf: $0) } }
+        header.append(Data("RIFF".utf8)); append(bytes + 36)
+        header.append(Data("WAVEfmt ".utf8)); append(UInt32(16))
+        append(UInt16(1)); append(UInt16(1)); append(UInt32(8000)); append(UInt32(16_000)); append(UInt16(2)); append(UInt16(16))
+        header.append(Data("data".utf8)); append(bytes)
+        try? header.write(to: url)
+        let handle = try? FileHandle(forWritingTo: url)
+        try? handle?.truncate(atOffset: UInt64(bytes) + 44)
+        try? handle?.close()
     }
 
     static func run(samples: URL, work: URL) async {
@@ -253,6 +555,12 @@ enum SelfTest {
         let previousLoaded = await waitUntil { app.track?.name == pink.lastPathComponent }
         check("↑：上一個檔案", wentUp && previousLoaded, "\(app.track?.name ?? "nil")")
         app.pause()
+
+        // MARK: 裁切時間欄位
+
+        if app.showEdit { app.toggleEdit() }
+        await runTrimInput(pink: pink, pluck: pluck, tone: tone, work: work, workspace: workspace)
+        app.toggleEdit()
 
         // MARK: 裁切另存
 

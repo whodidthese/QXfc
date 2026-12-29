@@ -44,6 +44,13 @@ struct Toast: Identifiable, Equatable {
     var fileURL: URL?
 }
 
+/// 還在輸入、尚未套用的欄位。
+@MainActor
+protocol PendingInput: AnyObject {
+    /// 結束編輯並讓出焦點。`commit` 為 false 時捨棄輸入的文字。
+    func endEditing(commit: Bool)
+}
+
 /// App 的全部狀態與操作。畫面只讀這裡的值、呼叫這裡的方法。
 @MainActor
 @Observable
@@ -122,6 +129,9 @@ final class AppState {
     private(set) var exportProgress: Double = 0
 
     var toast: Toast?
+
+    /// 正在輸入裁切時間的欄位。
+    @ObservationIgnored weak var pendingInput: PendingInput?
 
     @ObservationIgnored private var loadGeneration = 0
     @ObservationIgnored private var analysisTask: Task<Void, Never>?
@@ -332,6 +342,8 @@ final class AppState {
                 let source = try await AudioSource.open(target)
                 guard generation == loadGeneration else { return }
                 let file = try source.openFile()
+                // 輸入到一半的裁切時間屬於上一個檔案。
+                pendingInput?.endEditing(commit: false)
                 stopTimer()
                 player.load(file)
                 isPlaying = false
@@ -584,6 +596,8 @@ final class AppState {
     }
 
     private func setPanels(edit: Bool, side: Bool) {
+        // 面板收起後欄位就看不見了，先套用並讓出焦點。
+        if !edit { pendingInput?.endEditing(commit: true) }
         let growing = (edit && !showEdit) || (side && !showSide)
         // 要長大時先放大視窗再顯示面板，要縮小時先收起面板再縮小，畫面才不會擠壓。
         if growing { windowController.update(edit: edit, side: side) }
@@ -633,6 +647,19 @@ final class AppState {
         setTrim(start: trimStart, end: Int64(min(1, max(0, fraction)) * Double(frameCount)), movingStart: false)
     }
 
+    /// 把起點或終點設在輸入的時間，超出範圍時夾在有效範圍內。
+    func setTrim(seconds: Double, isStart: Bool) {
+        // 無條件進位到取樣點，顯示時（無條件捨去）才會是輸入的值。減去的量用來抵銷浮點誤差。
+        // 先夾住再轉成整數，極大的數值才不會溢位。
+        let exact = (seconds * sampleRate - 1e-5).rounded(.up)
+        let frame = Int64(min(max(0, exact), Double(frameCount)))
+        if isStart {
+            setTrim(start: frame, end: trimEnd, movingStart: true)
+        } else {
+            setTrim(start: trimStart, end: frame, movingStart: false)
+        }
+    }
+
     /// 把起點或終點設在目前的播放位置。
     func setTrimStartAtPlayhead() {
         guard track != nil else { return }
@@ -651,6 +678,8 @@ final class AppState {
     }
 
     private func setTrim(start: Int64, end: Int64, movingStart: Bool) {
+        // 用按鈕、選單或把手改了裁切點時，輸入到一半的文字就作廢，不能事後蓋掉新的值。
+        pendingInput?.endEditing(commit: false)
         guard track != nil, frameCount > 0 else { return }
         let gap = min(minimumSelection, frameCount)
         var newStart = min(max(0, start), frameCount)
@@ -738,6 +767,7 @@ final class AppState {
     /// 以建議的檔名直接匯出到工作空間（沒有工作空間時存在來源旁邊），同名時自動加序號。
     func exportQuick() {
         guard !isExporting else { return }
+        pendingInput?.endEditing(commit: true)
         guard track != nil, let directory = exportDirectory else {
             show(Toast(message: String(localized: "Open an audio file first"), isError: true))
             return
@@ -750,6 +780,7 @@ final class AppState {
     /// 開啟存檔對話框，自己決定檔名與位置。
     func exportAs() {
         guard !isExporting else { return }
+        pendingInput?.endEditing(commit: true)
         guard let track else {
             show(Toast(message: String(localized: "Open an audio file first"), isError: true))
             return
@@ -881,6 +912,7 @@ final class AppState {
     }
 
     private func unload() {
+        pendingInput?.endEditing(commit: false)
         loadGeneration += 1
         analysisTask?.cancel()
         selectionTask?.cancel()

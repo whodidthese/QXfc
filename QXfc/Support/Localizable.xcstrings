@@ -1333,32 +1333,32 @@
         }
       }
     },
-    "End %@" : {
-      "comment" : "Edit panel, trim row: label and the end time of the selection. Keep it short.",
+    "End" : {
+      "comment" : "Edit panel, trim row: label in front of the field with the end time of the selection. Keep it short.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "End %@"
+            "value" : "End"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "終了 %@"
+            "value" : "終了"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "结束 %@"
+            "value" : "结束"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "迄 %@"
+            "value" : "迄"
           }
         }
       }
@@ -3883,32 +3883,32 @@
         }
       }
     },
-    "Start %@" : {
-      "comment" : "Edit panel, trim row: label and the start time of the selection, for example \"Start 0:01.25\". Keep it short.",
+    "Start" : {
+      "comment" : "Edit panel, trim row: label in front of the field with the start time of the selection. Keep it short.",
       "extractionState" : "manual",
       "localizations" : {
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Start %@"
+            "value" : "Start"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "開始 %@"
+            "value" : "開始"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "开始 %@"
+            "value" : "开始"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "起 %@"
+            "value" : "起"
           }
         }
       }
@@ -4393,6 +4393,36 @@
         }
       }
     },
+    "Trim End Time" : {
+      "comment" : "Accessibility label of the field in the trim row where the end time can be typed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trim End Time"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トリミング終了時間"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修剪终点时间"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "裁切終點時間"
+          }
+        }
+      }
+    },
     "Trim Start" : {
       "comment" : "Accessibility label of the left handle on the trim strip (noun: the start point of the trim).",
       "extractionState" : "manual",
@@ -4423,6 +4453,36 @@
         }
       }
     },
+    "Trim Start Time" : {
+      "comment" : "Accessibility label of the field in the trim row where the start time can be typed.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Trim Start Time"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トリミング開始時間"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "修剪起点时间"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "裁切起點時間"
+          }
+        }
+      }
+    },
     "True peak: %@ dB" : {
       "comment" : "Tooltip of the loudness chip, one line. True peak is the ITU-R BS.1770 term.",
       "extractionState" : "manual",
@@ -4449,6 +4509,66 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "真實峰值：%@ dB"
+          }
+        }
+      }
+    },
+    "Type a start time, such as 83.25 or 1:23.25. Return applies it, Esc cancels." : {
+      "comment" : "Tooltip of the start time field in the trim row. The examples are seconds and minutes:seconds. Return and Esc are keys.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type a start time, such as 83.25 or 1:23.25. Return applies it, Esc cancels."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "開始時間を入力します（例: 83.25、1:23.25）。Returnキーで適用、Escキーでキャンセルします。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入起点时间，例如 83.25 或 1:23.25。按 Return 应用，按 Esc 取消。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入起點時間，例如 83.25 或 1:23.25。按 Return 套用，按 Esc 取消。"
+          }
+        }
+      }
+    },
+    "Type an end time, such as 83.25 or 1:23.25. Return applies it, Esc cancels." : {
+      "comment" : "Tooltip of the end time field in the trim row. The examples are seconds and minutes:seconds. Return and Esc are keys.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Type an end time, such as 83.25 or 1:23.25. Return applies it, Esc cancels."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "終了時間を入力します（例: 83.25、1:23.25）。Returnキーで適用、Escキーでキャンセルします。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输入终点时间，例如 83.25 或 1:23.25。按 Return 应用，按 Esc 取消。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "輸入終點時間，例如 83.25 或 1:23.25。按 Return 套用，按 Esc 取消。"
           }
         }
       }
