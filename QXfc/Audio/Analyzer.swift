@@ -89,4 +89,62 @@ enum Analyzer {
             loudness: meter.finish()
         )
     }
+
+    /// 只算一段範圍的波形，不量響度。裁切條放大後重新取樣用。
+    ///
+    /// 第 n 格是範圍起點之後的第 n 個 `framesPerBucket`；最後一格可能比較短。
+    /// - Parameter isCancelled: 回傳 true 時中止並丟出 `CancellationError`。
+    static func waveform(
+        url: URL,
+        range: Range<AVAudioFramePosition>,
+        framesPerBucket: Int64,
+        isCancelled: () -> Bool = { false }
+    ) throws -> WaveformData {
+        if isCancelled() { throw CancellationError() }
+        let file = try AVAudioFile(forReading: url)
+        let format = file.processingFormat
+        let channels = Int(format.channelCount)
+        let span = range.clamped(to: 0..<file.length)
+        let total = Int64(span.count)
+        let width = max(1, framesPerBucket)
+        let buckets = Int((total + width - 1) / width)
+        var peaks = [Float](repeating: 0, count: buckets)
+        var squares = [Double](repeating: 0, count: buckets)
+        var counts = [Int](repeating: 0, count: buckets)
+
+        let chunk: AVAudioFrameCount = 65536
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: chunk) else {
+            throw AudioLoadError.unsupported(url)
+        }
+        file.framePosition = span.lowerBound
+        var done: Int64 = 0
+
+        while done < total {
+            if isCancelled() { throw CancellationError() }
+            try file.read(into: buffer, frameCount: AVAudioFrameCount(min(Int64(chunk), total - done)))
+            let n = Int(buffer.frameLength)
+            guard n > 0, let data = buffer.floatChannelData else { break }
+            var index = 0
+            while index < n {
+                let frame = done + Int64(index)
+                let bucket = Int(frame / width)
+                let length = min(n - index, Int(Int64(bucket + 1) * width - frame))
+                for c in 0..<channels {
+                    var peak: Float = 0
+                    vDSP_maxmgv(data[c] + index, 1, &peak, vDSP_Length(length))
+                    peaks[bucket] = max(peaks[bucket], peak)
+                    var sum: Float = 0
+                    vDSP_svesq(data[c] + index, 1, &sum, vDSP_Length(length))
+                    squares[bucket] += Double(sum)
+                }
+                counts[bucket] += length * channels
+                index += length
+            }
+            done += Int64(n)
+        }
+        let rms: [Float] = (0..<buckets).map { i in
+            counts[i] > 0 ? Float((squares[i] / Double(counts[i])).squareRoot()) : 0
+        }
+        return WaveformData(peaks: peaks, rms: rms)
+    }
 }

@@ -1213,6 +1213,36 @@
         }
       }
     },
+    "Drag to move along the file" : {
+      "comment" : "Tooltip of the thin scroll indicator at the bottom of the trim strip, visible only while zoomed in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Drag to move along the file"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ドラッグして表示位置を移動"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖移以移动查看的位置"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拖曳來移動檢視的位置"
+          }
+        }
+      }
+    },
     "Drop an audio file here to start listening" : {
       "comment" : "Main window when no file is open: main instruction in the empty waveform area.",
       "extractionState" : "manual",
@@ -3673,6 +3703,36 @@
         }
       }
     },
+    "Show Whole File" : {
+      "comment" : "Trim menu item, and accessibility label of the matching icon button next to the fade checkbox: the trim strip shows the entire file again.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Whole File"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル全体を表示"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示整个文件"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示整個檔案"
+          }
+        }
+      }
+    },
     "Show in Finder" : {
       "comment" : "File menu, list context menus and the message shown after saving: reveals the file in Finder.",
       "extractionState" : "manual",
@@ -3699,6 +3759,36 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "在 Finder 顯示"
+          }
+        }
+      }
+    },
+    "Show the whole file (⌘0)" : {
+      "comment" : "Tooltip of the Show Whole File icon button in the edit panel. The shortcut is in parentheses.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show the whole file (⌘0)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイル全体を表示（⌘0）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "显示整个文件（⌘0）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "顯示整個檔案（⌘0）"
           }
         }
       }
@@ -4633,6 +4723,36 @@
         }
       }
     },
+    "Visible Part of the File" : {
+      "comment" : "Accessibility label of the scroll indicator at the bottom of the trim strip. Its value is a time range, for example \"0:01.00 – 0:05.00\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Visible Part of the File"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ファイルの表示範囲"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "文件的可见范围"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "檔案的可見範圍"
+          }
+        }
+      }
+    },
     "Volume" : {
       "comment" : "Playback volume slider (tooltip and accessibility label). Also the label at the start of the volume row in the edit panel; keep it short.",
       "extractionState" : "manual",
@@ -4809,6 +4929,186 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "工作空間：%@"
+          }
+        }
+      }
+    },
+    "Zoom In" : {
+      "comment" : "Trim menu item, and accessibility label of the matching icon button next to the fade checkbox: shows a shorter part of the file in the trim strip.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom In"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "拡大"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大"
+          }
+        }
+      }
+    },
+    "Zoom Out" : {
+      "comment" : "Trim menu item, and accessibility label of the matching icon button next to the fade checkbox: shows a longer part of the file in the trim strip.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom Out"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縮小"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩小"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縮小"
+          }
+        }
+      }
+    },
+    "Zoom in on the trim waveform (⌘+). You can also pinch, and scroll to move." : {
+      "comment" : "Tooltip of the Zoom In icon button in the edit panel. The shortcut is in parentheses. Pinch: trackpad gesture on the trim strip; scroll: trackpad or mouse wheel over the trim strip.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom in on the trim waveform (⌘+). You can also pinch, and scroll to move."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トリミングの波形を拡大（⌘+）。波形の上でピンチして拡大・縮小、スクロールして移動することもできます。"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大修剪波形（⌘+）。也可以在波形上捏合缩放、滚动移动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大裁切波形（⌘+）。也可以在波形上捏合縮放、捲動移動。"
+          }
+        }
+      }
+    },
+    "Zoom out of the trim waveform (⌘−)" : {
+      "comment" : "Tooltip of the Zoom Out icon button in the edit panel. The shortcut is in parentheses.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom out of the trim waveform (⌘−)"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "トリミングの波形を縮小（⌘−）"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩小修剪波形（⌘−）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "縮小裁切波形（⌘−）"
+          }
+        }
+      }
+    },
+    "Zoom to Selection" : {
+      "comment" : "Trim menu item, and accessibility label of the matching icon button next to the fade checkbox: makes the trimmed selection fill the trim strip.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom to Selection"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択範囲に合わせて拡大"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩放到所选范围"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大到選取範圍"
+          }
+        }
+      }
+    },
+    "Zoom to the selected range" : {
+      "comment" : "Tooltip of the Zoom to Selection icon button in the edit panel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zoom to the selected range"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "選択範囲に合わせて拡大"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "缩放到所选范围"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "放大到選取範圍"
           }
         }
       }

@@ -44,7 +44,6 @@ enum WaveformRenderer {
         let step = style.barWidth + style.gap
         let count = max(1, Int((size.width + style.gap) / step))
         let middle = size.height / 2
-        let usable = max(2, size.height - 2)
 
         guard let waveform, waveform.count > 0 else {
             // 還沒有波形時畫一條細線當底。
@@ -58,24 +57,60 @@ enum WaveformRenderer {
             return
         }
 
+        let shapes = bars(waveform, count: count).enumerated().map { i, bar in
+            let fraction = (Double(i) + 0.5) / Double(count)
+            return Shape(x: CGFloat(i) * step, peak: bar.peak, rms: bar.rms, played: fraction <= progress,
+                         outside: style.dimOutsideSelection && selection.map { !$0.contains(fraction) } == true)
+        }
+        fill(&context, size: size, shapes: shapes, style: style)
+    }
+
+    /// 裁切條放大時的波形。畫哪些直條由 `WaveformBars` 決定。
+    static func drawZoomed(
+        _ context: inout GraphicsContext,
+        size: CGSize,
+        bars: [WaveformBars.Bar],
+        position: Int64,
+        selection: Range<Int64>,
+        style: Style
+    ) {
+        let selected = Double(selection.lowerBound)...Double(selection.upperBound)
+        let shapes = bars.map { bar in
+            Shape(x: CGFloat(bar.position) * size.width, peak: bar.peak, rms: bar.rms,
+                  played: bar.middle <= Double(position), outside: !selected.contains(bar.middle))
+        }
+        // 兩端的直條可能只露出一部分。
+        context.clip(to: Path(CGRect(origin: .zero, size: size)))
+        fill(&context, size: size, shapes: shapes, style: style)
+    }
+
+    private struct Shape {
+        let x: CGFloat
+        let peak: Float
+        let rms: Float
+        let played: Bool
+        let outside: Bool
+    }
+
+    private static func fill(_ context: inout GraphicsContext, size: CGSize, shapes: [Shape], style: Style) {
+        let middle = size.height / 2
+        let usable = max(2, size.height - 2)
         var playedPeak = Path(), playedBody = Path()
         var restPeak = Path(), restBody = Path()
         var dimPeak = Path(), dimBody = Path()
         let radius = CGSize(width: style.barWidth / 2, height: style.barWidth / 2)
 
-        for (i, bar) in bars(waveform, count: count).enumerated() {
-            let x = CGFloat(i) * step
-            let fraction = (Double(i) + 0.5) / Double(count)
+        for bar in shapes {
+            let x = bar.x
             let peakHeight = max(1.5, displayHeight(bar.peak) * usable)
             let bodyHeight = max(1.5, displayHeight(bar.rms) * usable)
             let peakRect = CGRect(x: x, y: middle - peakHeight / 2, width: style.barWidth, height: peakHeight)
             let bodyRect = CGRect(x: x, y: middle - bodyHeight / 2, width: style.barWidth, height: bodyHeight)
 
-            let outside = style.dimOutsideSelection && selection.map { !$0.contains(fraction) } == true
-            if outside {
+            if bar.outside {
                 dimPeak.addRoundedRect(in: peakRect, cornerSize: radius)
                 dimBody.addRoundedRect(in: bodyRect, cornerSize: radius)
-            } else if fraction <= progress {
+            } else if bar.played {
                 playedPeak.addRoundedRect(in: peakRect, cornerSize: radius)
                 playedBody.addRoundedRect(in: bodyRect, cornerSize: radius)
             } else {

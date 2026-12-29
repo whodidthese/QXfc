@@ -302,7 +302,8 @@ enum SelfTest {
               && trimField(start: false)?.stringValue == "0:08.00", trimState())
         await edit(start: false, "3")
         // App 在背景時，SwiftUI 的手勢收不到程式送的滑鼠事件，所以直接呼叫把手手勢呼叫的方法。
-        app.setTrimStart(fraction: 0.1)
+        app.dragTrimHandle(isStart: true, translation: 50, width: 500)
+        app.endTrimDrag()
         await wait(0.1)
         check("編輯中移動把手：捨棄輸入的文字", app.trimStart > 0 && app.trimEnd == end && !isTyping()
               && trimField(start: false)?.stringValue == "0:08.00", trimState())
@@ -392,6 +393,348 @@ enum SelfTest {
         pressReturn()
         check("長檔案：沒改文字就離開，小數沒有被捨去", app.trimStart == 29_292_000, trimState())
 
+        app.toggleEdit()
+        _ = await load(pink)
+        app.pause()
+    }
+
+    // MARK: 裁切條的縮放與捲動
+
+    /// 裁切條上接收捲動與捏合的檢視，大小和裁切條相同。
+    private static func stripView() -> TrimStripEventView? {
+        func find(_ view: NSView) -> TrimStripEventView? {
+            (view as? TrimStripEventView) ?? view.subviews.lazy.compactMap(find).first
+        }
+        return AppState.shared.windowController.window?.contentView.flatMap(find)
+    }
+
+    /// 裁切條上某個比例位置在視窗裡的座標。
+    private static func stripPoint(_ position: Double) -> CGPoint {
+        guard let strip = stripView() else { return .zero }
+        let frame = strip.convert(strip.bounds, to: nil)
+        return CGPoint(x: frame.minX + 10 + position * (frame.width - 20), y: frame.midY)
+    }
+
+    /// 縮放按鈕（由左到右：縮小、放大、放大到選取範圍、顯示整個檔案）。位置由裁切條往下推算。
+    private static func clickZoomButton(_ index: Int) async {
+        guard let strip = stripView() else { return }
+        let frame = strip.convert(strip.bounds, to: nil)
+        await click(at: CGPoint(x: frame.maxX - 24 * (3.5 - Double(index)), y: frame.minY - 16))
+    }
+
+    /// 送一個捲動事件給 App，走事件監聽器的路徑。回傳事件有沒有帶到視窗（沒有的話就不算測到）。
+    private static func scroll(at point: CGPoint, dx: Int32 = 0, dy: Int32 = 0, wheel: Bool = false,
+                               phase: CGScrollPhase? = nil) -> Bool {
+        // 視窗與視窗內的座標沒有公開的寫法，用系統內部的欄位與函式；只有除錯版編入這段。
+        typealias SetWindowLocation = @convention(c) (CGEvent, CGPoint) -> Void
+        guard let window = AppState.shared.windowController.window,
+              let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation"),
+              let cgEvent = CGEvent(scrollWheelEvent2Source: nil, units: wheel ? .line : .pixel, wheelCount: 2,
+                                    wheel1: dy, wheel2: dx, wheel3: 0)
+        else { return false }
+        cgEvent.setIntegerValueField(CGEventField(rawValue: 51)!, value: Int64(window.windowNumber))
+        unsafeBitCast(symbol, to: SetWindowLocation.self)(cgEvent, CGPoint(x: point.x, y: window.frame.height - point.y))
+        cgEvent.setIntegerValueField(.scrollWheelEventScrollPhase, value: Int64(phase?.rawValue ?? 0))
+        guard let event = NSEvent(cgEvent: cgEvent), event.window === window,
+              abs(event.locationInWindow.x - point.x) < 2, abs(event.locationInWindow.y - point.y) < 2
+        else { return false }
+        NSApp.sendEvent(event)
+        return true
+    }
+
+    /// 送一個捏合事件給 App。事件的欄位沒有公開的寫法，和 `scroll` 一樣用系統內部的欄位。
+    private static func pinch(at point: CGPoint, by magnification: Double, phase: CGGesturePhase) -> Bool {
+        typealias SetWindowLocation = @convention(c) (CGEvent, CGPoint) -> Void
+        guard let window = AppState.shared.windowController.window,
+              let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation"),
+              let cgEvent = CGEvent(source: nil)
+        else { return false }
+        cgEvent.type = CGEventType(rawValue: 29)!
+        cgEvent.setIntegerValueField(CGEventField(rawValue: 51)!, value: Int64(window.windowNumber))
+        cgEvent.setIntegerValueField(CGEventField(rawValue: 110)!, value: 8)
+        cgEvent.setDoubleValueField(CGEventField(rawValue: 113)!, value: magnification)
+        cgEvent.setIntegerValueField(CGEventField(rawValue: 132)!, value: Int64(phase.rawValue))
+        unsafeBitCast(symbol, to: SetWindowLocation.self)(cgEvent, CGPoint(x: point.x, y: window.frame.height - point.y))
+        guard let event = NSEvent(cgEvent: cgEvent), event.type == .magnify, event.window === window,
+              abs(event.magnification - magnification) < 1e-4,
+              abs(event.locationInWindow.x - point.x) < 2, abs(event.locationInWindow.y - point.y) < 2
+        else { return false }
+        NSApp.sendEvent(event)
+        return true
+    }
+
+    private static func zoomState() -> String {
+        let app = AppState.shared
+        let view = app.trimZoom.viewport
+        return "view=\(view.start)+\(view.span)/\(view.total) pos=\(app.position) \(trimState())"
+    }
+
+    /// 等重新取樣完成：資料涵蓋整個畫面，而且夠細。
+    private static func waitForDetail() async -> Bool {
+        let zoom = AppState.shared.trimZoom
+        return await waitUntil {
+            guard let detail = zoom.detail else { return false }
+            return detail.start <= zoom.viewport.start
+                && detail.start + detail.framesPerBucket * Double(detail.data.count) >= zoom.viewport.end
+                && detail.framesPerBucket <= max(1, zoom.viewport.span / 400)
+        }
+    }
+
+    private static func runTrimZoom(pink: URL, pluck: URL, sfx: URL, work: URL) async {
+        let app = AppState.shared
+        let zoom = app.trimZoom
+        if !app.showEdit { app.toggleEdit() }
+        check("縮放：載入檔案", await load(pink))
+        app.pause()
+        await wait(0.3)
+        let end = app.frameCount
+        let rate = app.sampleRate
+        check("縮放：一開始顯示整個檔案", zoom.viewport.isWhole && zoom.viewport.total == Double(end) && zoom.detail == nil)
+
+        // 按鈕。
+        app.seek(toFraction: 0.25)
+        await wait(0.1)
+        await clickZoomButton(0)
+        await clickZoomButton(2)
+        await clickZoomButton(3)
+        check("按鈕：不能動作時沒有反應", zoom.viewport.isWhole, zoomState())
+        await clickZoomButton(1)
+        check("放大按鈕：放大兩倍，播放位置在畫面上不動", abs(zoom.viewport.span - Double(end) / 2) < 1
+              && abs(zoom.viewport.position(of: Double(app.position)) - 0.25) < 1e-6, zoomState())
+        check("縮放：不改變裁切點、不搶焦點", !app.isTrimmed && !isTyping(), zoomState())
+        app.seek(toFraction: 0.99)
+        await wait(0.1)
+        await clickZoomButton(1)
+        check("放大按鈕：播放位置不在畫面上時以中央為準", abs(zoom.viewport.span - Double(end) / 4) < 1
+              && abs(zoom.viewport.frame(at: 0.5) - Double(end) * 0.375) < 2, zoomState())
+        await clickZoomButton(0)
+        check("縮小按鈕", abs(zoom.viewport.span - Double(end) / 2) < 1, zoomState())
+        await clickZoomButton(3)
+        check("顯示整個檔案按鈕", zoom.viewport.isWhole, zoomState())
+        app.setTrim(frame: 88_200, isStart: true)
+        app.setTrim(frame: 132_300, isStart: false)
+        await wait(0.1)
+        await clickZoomButton(2)
+        let selection = zoom.viewport
+        check("放大到選取範圍按鈕：置中，兩側留白", abs(selection.position(of: 110_250) - 0.5) < 1e-6
+              && selection.position(of: 88_200) > 0.04 && selection.position(of: 132_300) < 0.96
+              && selection.span < 60_000, zoomState())
+        check("縮放：裁切點沒有動", app.trimStart == 88_200 && app.trimEnd == 132_300)
+        check("放大後：重新取樣", await waitForDetail(), "\(String(describing: zoom.detail?.framesPerBucket))")
+
+        // 選單與快捷鍵。
+        _ = press("0", keyCode: 29, modifiers: .command)
+        check("⌘0：顯示整個檔案", zoom.viewport.isWhole)
+        app.seek(toFraction: 0.3)
+        check("⌘+：放大", press("+", keyCode: 24, modifiers: [.command, .shift])
+              && abs(zoom.viewport.span - Double(end) / 2) < 1, zoomState())
+        type("=", keyCode: 24, modifiers: .command)
+        check("⌘=：不按 Shift 也能放大", abs(zoom.viewport.span - Double(end) / 4) < 1, zoomState())
+        check("⌘−：縮小", press("-", keyCode: 27, modifiers: .command)
+              && abs(zoom.viewport.span - Double(end) / 2) < 1, zoomState())
+        var shortcuts: [String] = []
+        func collect(_ menu: NSMenu) {
+            for item in menu.items {
+                if !item.keyEquivalent.isEmpty, !item.isAlternate, !item.isHidden {
+                    shortcuts.append("\(item.keyEquivalentModifierMask.rawValue)-\(item.keyEquivalent)")
+                }
+                if let submenu = item.submenu { collect(submenu) }
+            }
+        }
+        NSApp.mainMenu.map(collect)
+        check("選單：快捷鍵沒有重複", Set(shortcuts).count == shortcuts.count, "\(shortcuts.sorted())")
+        type(" ", keyCode: 49)
+        check("放大後：空白鍵播放", app.isPlaying)
+        app.showWholeFileInTrim()
+        app.seek(toFraction: 0)
+        app.setTrim(frame: 0, isStart: true)
+        app.setTrim(frame: end, isStart: false)
+        app.pinchTrim(magnification: 9, at: 0)
+        let playing = zoom.viewport
+        app.seek(toFrame: Int64(playing.end) - 4000)
+        if !app.isPlaying { app.play() }
+        await wait(0.6)
+        check("播放：播放位置跑出畫面時不會跟著捲動", app.isPlaying && Double(app.position) > playing.end
+              && zoom.viewport == playing, zoomState())
+        type(" ", keyCode: 49)
+        type("l", keyCode: 37)
+        check("放大後：單鍵快捷鍵有效", !app.isPlaying && app.loop)
+        app.setLoop(false)
+
+        // 捲動事件。
+        app.showWholeFileInTrim()
+        let inside = stripPoint(0.5)
+        let outside = CGPoint(x: inside.x, y: inside.y - 90)
+        check("捲動：沒放大時沒有作用", scroll(at: inside, dy: -50) && zoom.viewport.isWhole, zoomState())
+        app.pinchTrim(magnification: 7, at: 0.5)
+        await wait(0.1)
+        var before = zoom.viewport
+        let width = (stripView()?.bounds.width ?? 20) - 20
+        check("捲動：事件送到視窗", scroll(at: inside, dx: -53))
+        check("捲動：左右滑，內容跟著手指移動", abs(zoom.viewport.start - before.start - 53 / width * before.span) < 1, zoomState())
+        before = zoom.viewport
+        _ = scroll(at: inside, dy: 1, wheel: true)
+        check("捲動：直向滾輪往前捲", zoom.viewport.start < before.start && zoom.viewport.span == before.span, zoomState())
+        before = zoom.viewport
+        _ = scroll(at: inside, dx: -1, wheel: true)
+        check("捲動：Shift 加滾輪（系統轉成橫向）往後捲", zoom.viewport.start > before.start, zoomState())
+        before = zoom.viewport
+        _ = scroll(at: outside, dx: -50)
+        _ = scroll(at: outside, dy: -2, wheel: true)
+        check("捲動：游標不在裁切條上時沒有作用", zoom.viewport == before, zoomState())
+        _ = scroll(at: outside, dx: -5, phase: .began)
+        _ = scroll(at: inside, dx: -50, phase: .changed)
+        check("捲動：從別處開始的手勢移到裁切條上也沒有作用", zoom.viewport == before, zoomState())
+        _ = scroll(at: inside, dx: -5, phase: .began)
+        _ = scroll(at: outside, dx: -50, phase: .changed)
+        check("捲動：從裁切條開始的手勢移到別處仍有效", zoom.viewport.start > before.start, zoomState())
+        check("捲動：不改變裁切點、不搶焦點", !app.isTrimmed && !isTyping())
+        for _ in 0..<80 { _ = scroll(at: inside, dx: -400) }
+        check("捲動：停在檔案結尾", zoom.viewport.end == Double(end), zoomState())
+
+        // 捏合事件。
+        app.showWholeFileInTrim()
+        let pinchAt = stripPoint(0.3)
+        check("捏合：事件送到視窗", pinch(at: pinchAt, by: 0, phase: .began))
+        for _ in 0..<12 { _ = pinch(at: pinchAt, by: 0.1, phase: .changed) }
+        _ = pinch(at: pinchAt, by: 0, phase: .ended)
+        check("捏合：放大，游標下的時間點不動", zoom.viewport.span < Double(end) / 3
+              && abs(zoom.viewport.position(of: Double(end) * 0.3) - 0.3) < 0.005, zoomState())
+        before = zoom.viewport
+        _ = pinch(at: outside, by: 0, phase: .began)
+        _ = pinch(at: outside, by: 0.5, phase: .changed)
+        check("捏合：游標不在裁切條上時沒有作用", zoom.viewport == before, zoomState())
+
+        // App 在背景時收不到 SwiftUI 的拖曳手勢，點擊、拖曳把手與指示條直接呼叫手勢所用的方法；
+        // 大量的捏合也直接呼叫，比較精確。
+        app.showWholeFileInTrim()
+        app.pinchTrim(magnification: 3, at: 0.3)
+        let anchor = zoom.viewport.frame(at: 0.7)
+        for _ in 0..<10 { app.pinchTrim(magnification: 0.08, at: 0.7) }
+        for _ in 0..<5 { app.pinchTrim(magnification: -0.05, at: 0.7) }
+        check("捏合：游標下的時間點不動", abs(zoom.viewport.frame(at: 0.7) - anchor) < 0.01, zoomState())
+        for _ in 0..<60 { app.pinchTrim(magnification: 0.5, at: 0.7) }
+        check("捏合：最多放大到 50 毫秒", zoom.viewport.span == (rate * 0.05).rounded(), zoomState())
+        await wait(0.1)
+        await clickZoomButton(1)
+        check("放大按鈕：到底之後停用", zoom.viewport.span == (rate * 0.05).rounded(), zoomState())
+        check("放到最大：重新取樣", await waitForDetail())
+
+        app.seekInTrim(position: 0.5, scrubbing: false)
+        check("點擊：播放位置對應可見範圍", abs(Double(app.position) - zoom.viewport.frame(at: 0.5)) < 2, zoomState())
+        app.setTrimStartAtPlayhead()
+        let start = app.trimStart
+        app.dragTrimHandle(isStart: true, translation: 0, width: 500)
+        check("把手：按下時一個取樣都不動", app.trimStart == start && app.trimEnd == end, zoomState())
+        app.dragTrimHandle(isStart: true, translation: 100, width: 500)
+        app.endTrimDrag()
+        check("把手：放大後的位移以取樣點換算", abs(app.trimStart - start - 441) <= 1, "\(app.trimStart - start)")
+
+        // 拖到邊緣自動捲動。
+        before = zoom.viewport
+        app.dragTrimHandle(isStart: true, translation: -9999, width: 500)
+        await wait(0.4)
+        let farther = zoom.viewport
+        check("把手：拖到左緣自動捲動，把手留在畫面上", farther.start < before.start
+              && abs(Double(app.trimStart) - farther.start) < 2, zoomState())
+        app.endTrimDrag()
+        let stopped = zoom.viewport
+        await wait(0.2)
+        check("把手：放開後停止捲動", zoom.viewport == stopped)
+        app.setTrim(frame: app.trimStart + 1500, isStart: false)
+        app.dragTrimHandle(isStart: true, translation: 9999, width: 500)
+        await wait(0.3)
+        check("把手：碰到終點就停，畫面不會自己跑掉", app.trimStart == app.trimEnd - 441
+              && zoom.viewport.contains(Double(app.trimStart)), zoomState())
+        app.endTrimDrag()
+
+        // 指示條。
+        zoom.scroll(toThumbX: 0, trackWidth: 500)
+        let atStart = zoom.viewport.start == 0
+        zoom.scroll(toThumbX: 500, trackWidth: 500)
+        check("指示條：拖到兩端就是檔案的開頭與結尾", atStart && zoom.viewport.end == Double(end), zoomState())
+
+        // 欄位、I／O 把裁切點捲進畫面。
+        app.resetTrim()
+        app.showWholeFileInTrim()
+        app.pinchTrim(magnification: 9, at: 0)
+        await wait(0.1)
+        var span = zoom.viewport.span
+        await edit(start: true, "5")
+        _ = press("+", keyCode: 24, modifiers: [.command, .shift])
+        check("輸入到一半按 ⌘+：放大，欄位保留", isTyping() && zoom.viewport.span < span && !app.isTrimmed, zoomState())
+        _ = press("-", keyCode: 27, modifiers: .command)
+        span = zoom.viewport.span
+        pressReturn()
+        check("欄位：新的起點捲進畫面，倍率不變", app.trimStart == 220_500 && zoom.viewport.contains(220_500)
+              && zoom.viewport.span == span, zoomState())
+        app.seek(toFrame: 330_000)
+        type("o", keyCode: 31)
+        check("O：新的終點捲進畫面", app.trimEnd == app.position && zoom.viewport.contains(Double(app.trimEnd))
+              && !zoom.viewport.contains(220_500) && zoom.viewport.span == span, zoomState())
+        app.seek(toFrame: 10_000)
+        await wait(0.1)
+        let row = center(trimField(start: true)).y
+        let contentWidth = app.windowController.window?.contentView?.bounds.width ?? 0
+        await click(at: CGPoint(x: contentWidth - 30, y: row))
+        check("重設：清除裁切，畫面不動", !app.isTrimmed && zoom.viewport.contains(330_000), zoomState())
+        app.setTrimStartAtPlayhead()
+        check("設起點：捲進畫面", app.trimStart == app.position && zoom.viewport.contains(Double(app.trimStart)), zoomState())
+        await edit(start: false, "3")
+        await clickZoomButton(2)
+        check("輸入到一半按「放大到選取範圍」：先套用再放大", app.trimEnd == 132_300 && !isTyping()
+              && abs(zoom.viewport.span - Double(app.trimEnd - app.trimStart) * 1.2) < 1, zoomState())
+
+        // 收起再打開面板。
+        before = zoom.viewport
+        app.toggleEdit()
+        await wait(0.2)
+        _ = press("0", keyCode: 29, modifiers: .command)
+        check("面板收起時：⌘0 不做事", zoom.viewport == before && !app.showEdit)
+        check("面板收起時：捲動沒有作用", scroll(at: inside, dx: -50) && zoom.viewport == before)
+        app.toggleEdit()
+        await wait(0.3)
+        check("重新打開面板：維持縮放", zoom.viewport == before && stripView() != nil && !isTyping())
+
+        // 換檔。
+        app.dragTrimHandle(isStart: true, translation: -9999, width: 500)
+        check("換檔：載入", await load(pluck))
+        app.pause()
+        app.dragTrimHandle(isStart: true, translation: 200, width: 500)
+        check("換檔：恢復整個檔案，舊的拖曳不會套到新檔案", zoom.viewport.isWhole && zoom.detail == nil && !app.isTrimmed
+              && zoom.viewport.total == Double(app.frameCount), zoomState())
+        app.endTrimDrag()
+        // 短音效。
+        _ = await load(sfx)
+        app.pause()
+        for _ in 0..<5 { app.zoomTrimIn() }
+        check("短音效：放大到 50 毫秒", zoom.viewport.span == 2205, zoomState())
+        check("短音效：重新取樣", await waitForDetail())
+
+        // 長檔案放大後立刻換檔，舊的結果不能套上來。
+        let long = work.appendingPathComponent("zoom-long.wav")
+        writeSilence(to: long, seconds: 3500)
+        for delay in [0.0, 0.05, 0.065, 0.08] {
+            app.load(long, reorderHistory: false)
+            _ = await waitUntil { app.isCurrent(long) }
+            app.pause()
+            app.pinchTrim(magnification: 11, at: 0.5)
+            await wait(delay)
+            _ = await load(pink)
+            app.pause()
+            app.pinchTrim(magnification: 19, at: 0.5)
+            let ready = await waitForDetail()
+            await wait(0.2)
+            check("快速換檔（\(delay) 秒）：畫的是新檔案的波形", ready && (zoom.detail?.data.peaks.max() ?? 0) > 0.001
+                  && (zoom.detail?.start ?? .infinity) < Double(app.frameCount), zoomState())
+        }
+
+        // 連續捲動時，畫面一直有資料可畫，停下後取得新的範圍。
+        for _ in 0..<40 {
+            app.scrollTrim(bySpans: 0.12)
+            await wait(0.01)
+        }
+        check("連續捲動：停下後重新取樣", await waitForDetail(), zoomState())
         app.toggleEdit()
         _ = await load(pink)
         app.pause()
@@ -560,6 +903,7 @@ enum SelfTest {
 
         if app.showEdit { app.toggleEdit() }
         await runTrimInput(pink: pink, pluck: pluck, tone: tone, work: work, workspace: workspace)
+        await runTrimZoom(pink: pink, pluck: pluck, sfx: sfx, work: work)
         app.toggleEdit()
 
         // MARK: 裁切另存

@@ -61,6 +61,9 @@ shot edit-off-min "${MIN[@]}" --open "$PINK" --panels edit --gain none --trim 0.
 shot edit-typing-min "${MIN[@]}" --open "$PINK" --panels edit --gain none --trim 0.2,0.8 --type-start 0:02.5
 # 接近一小時的檔案：三個時間都是最寬的 8 個字元，裁切那一列最擠。
 shot edit-long-min "${MIN[@]}" --open "$LONG" --panels edit --gain none --trim 0.2,1
+# 放大裁切條：一般檔案放大到選取範圍；接近一小時的檔案放大 20000 倍（約 0.18 秒），終點在畫面外。
+shot edit-zoom-min "${MIN[@]}" --open "$PINK" --panels edit --gain none --trim 0.42,0.5 --seek 0.46 --zoom selection
+shot edit-zoom-long-min "${MIN[@]}" --open "$LONG" --panels edit --gain none --trim 0.499995,0.8 --seek 0.5 --zoom 20000
 shot edit-loudness-min "${MIN[@]}" --open "$PINK" --panels edit --gain loudness
 shot edit-loudness-short-min "${MIN[@]}" --open "$SHORT" --panels edit --gain loudness
 shot edit-peak-min "${MIN[@]}" --open "$PLUCK" --panels edit --gain peak --trim 0.1,0.6

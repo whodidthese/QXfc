@@ -193,5 +193,14 @@ private struct TrimMenuItems: View {
         Button("Set End to Playhead (O)") { app.setTrimEndAtPlayhead() }
         Divider()
         Button("Reset Trim") { app.resetTrim() }
+        Divider()
+        // 編輯面板收起時，放大會打開它；縮小與顯示整個檔案沒有東西可看，不做事。
+        Button("Zoom In") { app.zoomTrimIn() }
+            .keyboardShortcut("+")
+        Button("Zoom Out") { app.zoomTrimOut() }
+            .keyboardShortcut("-")
+        Button("Zoom to Selection") { app.zoomTrimToSelection() }
+        Button("Show Whole File") { app.showWholeFileInTrim() }
+            .keyboardShortcut("0")
     }
 }

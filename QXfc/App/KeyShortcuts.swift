@@ -25,6 +25,12 @@ enum KeyShortcuts {
               let window = event.window, window === app.windowController.window,
               window.attachedSheet == nil
         else { return false }
+        // 選單上的放大是 ⌘+，但多數鍵盤的加號要按 Shift；和其他 App 一樣，⌘= 也算。
+        if event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+           event.charactersIgnoringModifiers == "=" {
+            app.zoomTrimIn()
+            return true
+        }
         // 正在輸入文字時不攔截。
         if window.firstResponder is NSText { return false }
 

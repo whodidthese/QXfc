@@ -65,13 +65,13 @@ Scripts/release.sh --skip-notarize
 
 ## 測試
 
-單元測試（響度量測、裁切、轉檔等音訊核心，共 32 項）：
+單元測試（響度量測、裁切、轉檔、裁切條的縮放計算等音訊核心，共 46 項）：
 
 ```bash
 Scripts/build.sh test
 ```
 
-App 自我測試（在真正的 App 裡跑開檔、快捷鍵、裁切、輸入裁切時間、匯出、貼上、工作空間、語言設定等流程，共 157 項）。全程靜音、在背景執行，設定與資料寫在暫存資料夾，不動到平常的使用紀錄；完整的輸出在 `build/selftest/output.txt`。需要 ffmpeg 產生樣本：
+App 自我測試（在真正的 App 裡跑開檔、快捷鍵、裁切、輸入裁切時間、裁切條的縮放與捲動、匯出、貼上、工作空間、語言設定等流程，共 218 項）。全程靜音、在背景執行，設定與資料寫在暫存資料夾，不動到平常的使用紀錄；完整的輸出在 `build/selftest/output.txt`。需要 ffmpeg 產生樣本：
 
 ```bash
 Scripts/selftest.sh
@@ -114,8 +114,8 @@ Scripts/check-strings.sh en zh-Hant zh-Hans ja
 
 ```
 project.yml               XcodeGen 的專案定義
-QXfc/Audio/               音訊核心：解碼、響度量測（BS.1770）、波形、播放引擎、匯出、MP3 編碼
-QXfc/App/                 App 進入點、AppState（全部狀態與操作）、視窗大小、快捷鍵、除錯與自我測試
+QXfc/Audio/               音訊核心：解碼、響度量測（BS.1770）、波形與它的縮放計算、播放引擎、匯出、MP3 編碼
+QXfc/App/                 App 進入點、AppState（全部狀態與操作）、裁切條的縮放、視窗大小、快捷鍵、除錯與自我測試
 QXfc/Stores/              歷史紀錄、工作空間
 QXfc/Views/               主面板、編輯面板、側邊面板、波形
 QXfc/Support/             Info.plist、圖示、橋接標頭、第三方授權、字串目錄與各語言的「關於」文字

@@ -10,9 +10,17 @@ struct EditPanel: View {
             trimHeader
             TrimStrip()
                 .frame(height: 54)
-            Toggle("Add a 5 ms fade in/out at cut points to avoid clicks", isOn: $app.fadeEnabled)
-                .toggleStyle(.checkbox)
-                .font(.callout)
+            HStack(spacing: 8) {
+                Toggle("Add a 5 ms fade in/out at cut points to avoid clicks", isOn: $app.fadeEnabled)
+                    .toggleStyle(.checkbox)
+                    .font(.callout)
+                    .lineLimit(1)
+                    .fixedSize()
+                Spacer(minLength: 0)
+                // 按鈕比勾選框高，用 overlay 才不會把這一列撐高。
+                Color.clear.frame(width: TrimZoomButtons.width, height: 1)
+                    .overlay { TrimZoomButtons() }
+            }
 
             Divider()
 
@@ -247,105 +255,5 @@ private struct RowIndent: ViewModifier {
             content
             Spacer(minLength: 0)
         }
-    }
-}
-
-/// 裁切條：縮小的波形，加上可拖曳的起點與終點把手。
-private struct TrimStrip: View {
-    @Environment(AppState.self) private var app
-    @State private var dragStartFraction: Double?
-
-    /// 把手的寬度。波形左右各留這麼寬，把手在兩端時才不會被切掉。
-    private static let handleWidth: CGFloat = 10
-
-    var body: some View {
-        GeometryReader { geometry in
-            let inner = max(1, geometry.size.width - Self.handleWidth * 2)
-            let height = geometry.size.height
-            let selection = app.selectionFraction
-            let startX = Self.handleWidth + CGFloat(selection.lowerBound) * inner
-            let endX = Self.handleWidth + CGFloat(selection.upperBound) * inner
-
-            ZStack(alignment: .topLeading) {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.primary.opacity(0.05))
-
-                Canvas { context, size in
-                    var style = WaveformRenderer.Style()
-                    style.barWidth = 1.5
-                    style.gap = 1
-                    style.dimOutsideSelection = true
-                    WaveformRenderer.draw(&context, size: size, waveform: app.track?.waveform,
-                                          progress: app.progress, selection: selection, style: style)
-                    let x = CGFloat(app.progress) * size.width
-                    context.fill(Path(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)),
-                                 with: .color(.primary.opacity(0.8)))
-                }
-                .frame(width: inner, height: height - 8)
-                .offset(x: Self.handleWidth, y: 4)
-                .contentShape(Rectangle())
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            app.seek(toFraction: Double(value.location.x / inner), scrubbing: true)
-                        }
-                        .onEnded { value in
-                            app.seek(toFraction: Double(value.location.x / inner))
-                        }
-                )
-
-                // 選取範圍的外框。
-                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(Color.accentColor, lineWidth: 2)
-                    .frame(width: max(2, endX - startX), height: height)
-                    .offset(x: startX)
-                    .allowsHitTesting(false)
-
-                handle(isStart: true)
-                    .offset(x: startX - Self.handleWidth)
-                    .gesture(dragGesture(isStart: true, inner: inner))
-                    .help("Drag to adjust the start")
-                    .accessibilityLabel("Trim Start")
-                handle(isStart: false)
-                    .offset(x: endX)
-                    .gesture(dragGesture(isStart: false, inner: inner))
-                    .help("Drag to adjust the end")
-                    .accessibilityLabel("Trim End")
-            }
-        }
-    }
-
-    private func handle(isStart: Bool) -> some View {
-        UnevenRoundedRectangle(
-            topLeadingRadius: isStart ? 5 : 0, bottomLeadingRadius: isStart ? 5 : 0,
-            bottomTrailingRadius: isStart ? 0 : 5, topTrailingRadius: isStart ? 0 : 5,
-            style: .continuous
-        )
-        .fill(Color.accentColor)
-        .overlay(
-            Capsule()
-                .fill(Color.white.opacity(0.9))
-                .frame(width: 2, height: 16)
-        )
-        .frame(width: Self.handleWidth)
-        .contentShape(Rectangle().inset(by: -4))
-    }
-
-    private func dragGesture(isStart: Bool, inner: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-            .onChanged { value in
-                // 以拖曳起始時的位置加上位移來算，把手不會在按下的瞬間跳動。
-                let origin = dragStartFraction ?? (isStart ? app.selectionFraction.lowerBound : app.selectionFraction.upperBound)
-                if dragStartFraction == nil { dragStartFraction = origin }
-                let fraction = origin + Double(value.translation.width / inner)
-                if isStart {
-                    app.setTrimStart(fraction: fraction)
-                } else {
-                    app.setTrimEnd(fraction: fraction)
-                }
-            }
-            .onEnded { _ in
-                dragStartFraction = nil
-            }
     }
 }

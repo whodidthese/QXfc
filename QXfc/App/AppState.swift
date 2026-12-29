@@ -82,6 +82,8 @@ final class AppState {
     @ObservationIgnored let windowController = WindowController()
     let history = HistoryStore()
     let workspace = WorkspaceStore()
+    /// 裁切條的縮放與捲動。
+    let trimZoom = TrimZoom()
 
     // MARK: 目前的檔案
 
@@ -351,6 +353,7 @@ final class AppState {
                 track = Track(source: source)
                 trimStart = 0
                 trimEnd = source.info.frameCount
+                trimZoom.reset(to: source)
                 selectionLoudness = nil
                 manualGainDB = 0
                 isLoading = false
@@ -373,7 +376,7 @@ final class AppState {
     }
 
     /// 在背景執行一段工作。外層的 Task 被取消時，背景的工作也跟著取消（換檔時不必等舊檔分析完）。
-    nonisolated private static func inBackground<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+    nonisolated static func inBackground<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         let task = Task.detached(priority: .userInitiated, operation: work)
         return await withTaskCancellationHandler {
             await task.value
@@ -429,16 +432,16 @@ final class AppState {
 
     func seek(toFraction fraction: Double, scrubbing: Bool = false) {
         guard frameCount > 0 else { return }
+        seek(toFrame: Int64(min(1, max(0, fraction)) * Double(frameCount)), scrubbing: scrubbing)
+    }
+
+    func seek(toFrame frame: Int64, scrubbing: Bool = false) {
         if scrubbing {
             // 拖曳時限制重新排程的頻率。
             let now = Date()
             guard now.timeIntervalSince(lastScrub) > 0.03 else { return }
             lastScrub = now
         }
-        seek(toFrame: Int64(min(1, max(0, fraction)) * Double(frameCount)))
-    }
-
-    func seek(toFrame frame: Int64) {
         player.seek(to: frame)
         position = player.currentFrame
     }
@@ -639,20 +642,7 @@ final class AppState {
     /// 最短的選取長度：10 毫秒。
     private var minimumSelection: Int64 { max(1, Int64(sampleRate * 0.01)) }
 
-    func setTrimStart(fraction: Double) {
-        setTrim(start: Int64(min(1, max(0, fraction)) * Double(frameCount)), end: trimEnd, movingStart: true)
-    }
-
-    func setTrimEnd(fraction: Double) {
-        setTrim(start: trimStart, end: Int64(min(1, max(0, fraction)) * Double(frameCount)), movingStart: false)
-    }
-
-    /// 把起點或終點設在輸入的時間，超出範圍時夾在有效範圍內。
-    func setTrim(seconds: Double, isStart: Bool) {
-        // 無條件進位到取樣點，顯示時（無條件捨去）才會是輸入的值。減去的量用來抵銷浮點誤差。
-        // 先夾住再轉成整數，極大的數值才不會溢位。
-        let exact = (seconds * sampleRate - 1e-5).rounded(.up)
-        let frame = Int64(min(max(0, exact), Double(frameCount)))
+    func setTrim(frame: Int64, isStart: Bool) {
         if isStart {
             setTrim(start: frame, end: trimEnd, movingStart: true)
         } else {
@@ -660,17 +650,28 @@ final class AppState {
         }
     }
 
+    /// 把起點或終點設在輸入的時間，超出範圍時夾在有效範圍內。
+    func setTrim(seconds: Double, isStart: Bool) {
+        // 無條件進位到取樣點，顯示時（無條件捨去）才會是輸入的值。減去的量用來抵銷浮點誤差。
+        // 先夾住再轉成整數，極大的數值才不會溢位。
+        let exact = (seconds * sampleRate - 1e-5).rounded(.up)
+        setTrim(frame: Int64(min(max(0, exact), Double(frameCount))), isStart: isStart)
+        revealTrimPoint(isStart: isStart)
+    }
+
     /// 把起點或終點設在目前的播放位置。
     func setTrimStartAtPlayhead() {
         guard track != nil else { return }
         if !showEdit { toggleEdit() }
-        setTrim(start: position, end: trimEnd, movingStart: true)
+        setTrim(frame: position, isStart: true)
+        revealTrimPoint(isStart: true)
     }
 
     func setTrimEndAtPlayhead() {
         guard track != nil else { return }
         if !showEdit { toggleEdit() }
-        setTrim(start: trimStart, end: position, movingStart: false)
+        setTrim(frame: position, isStart: false)
+        revealTrimPoint(isStart: false)
     }
 
     func resetTrim() {
@@ -919,6 +920,7 @@ final class AppState {
         stopTimer()
         player.unload()
         track = nil
+        trimZoom.reset(to: nil)
         isPlaying = false
         position = 0
     }
@@ -956,6 +958,15 @@ final class AppState {
     /// 截圖測試用：關閉載入後的自動播放。
     func disableAutoplayForTesting() {
         autoplayOnLoad = false
+    }
+
+    /// 測試用：以整個檔案的比例設定裁切點。
+    func setTrimStart(fraction: Double) {
+        setTrim(frame: Int64(min(1, max(0, fraction)) * Double(frameCount)), isStart: true)
+    }
+
+    func setTrimEnd(fraction: Double) {
+        setTrim(frame: Int64(min(1, max(0, fraction)) * Double(frameCount)), isStart: false)
     }
     #endif
 }

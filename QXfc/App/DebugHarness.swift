@@ -14,6 +14,7 @@ import AppKit
 /// - `--late-panels edit,side`：檔案載入完成後，才依序按 ⌘1、⌘2 打開面板，和使用者啟動 App 之後的操作相同
 /// - `--settings 1`：打開設定視窗，截設定視窗的圖；`--choose-language en|zh-Hant|zh-Hans|ja` 另外選一個語言（只寫進隔離的設定）
 /// - `--badge-info 1`：打開影片標籤的說明，截那個彈出視窗的圖
+/// - `--zoom selection|<倍率>`：放大裁切條到選取範圍，或以播放位置為準放大指定的倍數
 /// - `--type-start <文字>`：點進裁切的起點欄位並輸入文字，不套用，用來看輸入中的樣子
 /// - `--export 1`：截圖前匯出一次（存進工作空間），畫面上會有儲存完成的訊息
 /// - `--menu <txt>`：把選單的文字寫成文字檔
@@ -95,6 +96,14 @@ enum DebugHarness {
             }
             if let seek = AppEnvironment.value(after: "--seek").flatMap(Double.init) {
                 app.seek(toFraction: seek)
+            }
+
+            if let zoom = AppEnvironment.value(after: "--zoom") {
+                if let factor = Double(zoom) {
+                    app.pinchTrim(magnification: factor - 1, at: app.progress)
+                } else {
+                    app.zoomTrimToSelection()
+                }
             }
 
             if let late = AppEnvironment.value(after: "--late-panels") {
