@@ -132,7 +132,7 @@ App Icon 由 `Scripts/make-icon.swift` 畫出來，改了圖樣後執行 `swift 
 
 要評估的修正與改進（尚未排期）記在 [docs/issues/2026-12-24-roadmap.md](../issues/2026-12-24-roadmap.md)。
 
-各版本的發佈與驗收結果：[0.1.1](../devlog/2026-12-24-qxfc-0.1.1.md)、[0.1.0](../devlog/2026-12-24-qxfc-0.1.0.md)。
+各版本的發佈與驗收結果：[0.1.2](../devlog/2026-12-29-qxfc-0.1.2.md)、[0.1.1](../devlog/2026-12-24-qxfc-0.1.1.md)、[0.1.0](../devlog/2026-12-24-qxfc-0.1.0.md)。
 
 ## 第三方元件
 
