@@ -200,7 +200,7 @@ struct TrimZoomButtons: View {
             button("plus.magnifyingglass", label: "Zoom In",
                    help: "Zoom in on the trim waveform (⌘+). You can also pinch, and scroll to move.",
                    isEnabled: !viewport.isAtMaximumZoom) { app.zoomTrimIn() }
-            button("arrow.up.left.and.down.right.magnifyingglass", label: "Zoom to Selection",
+            button("rectangle.dashed", label: "Zoom to Selection",
                    help: "Zoom to the selected range", isEnabled: app.canZoomTrimToSelection) {
                 // 點欄位以外的地方本來就會套用輸入的時間，先套用才會放大到新的範圍。
                 app.pendingInput?.endEditing(commit: true)
